@@ -81,3 +81,19 @@ else
     git -C "$mapstore_core" apply "$gsxt_mapstore_core_patch"
     echo "Applied MapStore core GSXT style integration."
 fi
+mapstore_wfst_namespace_patch="$overlay_root/patches/mapstore-wfst-namespace-fallback.patch"
+if git -C "$mapstore_core" apply --reverse --check "$mapstore_wfst_namespace_patch" >/dev/null 2>&1; then
+    echo "MapStore WFS-T namespace fallback patch already applied."
+else
+    git -C "$mapstore_core" apply --check "$mapstore_wfst_namespace_patch"
+    git -C "$mapstore_core" apply "$mapstore_wfst_namespace_patch"
+    echo "Applied MapStore WFS-T namespace fallback patch."
+fi
+mapstore_wfs_query_url_patch="$overlay_root/patches/mapstore-wfs-query-url.patch"
+if git -C "$mapstore_core" apply --reverse --check "$mapstore_wfs_query_url_patch" >/dev/null 2>&1; then
+    echo "MapStore WFS query URL fallback patch already applied."
+else
+    git -C "$mapstore_core" apply --check "$mapstore_wfs_query_url_patch"
+    git -C "$mapstore_core" apply "$mapstore_wfs_query_url_patch"
+    echo "Applied MapStore WFS query URL fallback patch."
+fi
