@@ -28,11 +28,14 @@ patch and copies these source modules into the build tree before compiling.
   GeoNoXT routes; OGC layer requests continue to use GeoServer Cloud directly.
 
 GeoNode API requests continue to use the browser's GeoNode session cookies.
-Same-origin GeoServer Cloud OGC requests use the current OIDC access token as a
-Bearer credential. The request interceptor refreshes it only when it is near
-expiry and tries silent authorization through the provider's browser session
-when the token is missing or expired. It attaches the token only to the configured same-origin GeoServer public URL, never to GeoNode API requests or third-party
-hosts; a failed token refresh does not end the GeoNode session.
+Same-origin GeoServer requests use the current OIDC access token, refreshed only
+when it is near expiry. For a separate Cloud Run GeoServer origin, the client
+uses the short-lived, GeoServer-scoped Bearer rule issued by GeoNode's existing
+request-rule endpoint. That rule is matched against the configured GeoServer
+origin and base path; the OIDC provider token is never sent to a different
+host. If the cached rule is missing or near expiry, the client reloads the rule
+before sending the OGC request. A failed token refresh does not end the GeoNode
+session.
 
 ## Local build
 
