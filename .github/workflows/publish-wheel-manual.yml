@@ -1,0 +1,86 @@
+name: Publish GeoNoXT MapStore client wheel (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cn-vg-manual-mapstore-client-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Require cn-vg branch
+        run: |
+          if [[ "$GITHUB_REF_NAME" != "cn-vg" ]]; then
+            echo "This overlay build must run from cn-vg (got: $GITHUB_REF_NAME)." >&2
+            exit 1
+          fi
+
+      - name: Apply GeoNoXT overlay
+        run: ./veogeo/apply-overlay.sh
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+
+      - name: Install client dependencies
+        working-directory: geonode_mapstore_client/client
+        run: npm install
+
+      - name: Lint client
+        working-directory: geonode_mapstore_client/client
+        run: npm run lint:ci
+
+      - name: Test client
+        working-directory: geonode_mapstore_client/client
+        run: npm test
+
+      - name: Compile production client
+        working-directory: geonode_mapstore_client/client
+        run: npm run compile
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Build Python wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build --wheel --outdir dist
+          cd dist
+          shasum -a 256 *.whl > SHA256SUMS
+
+      - name: Set release tag
+        id: release
+        run: |
+          version="$(cat VERSION)"
+          short_sha="$(git rev-parse --short=12 HEAD)"
+          echo "tag=mapstore-client-manual-${version}-${short_sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish wheel release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: GeoNode MapStore client ${{ steps.release.outputs.tag }}
+          body: |
+            Manual MapStore wheel built from the `cn-vg` overlay at `${{ github.sha }}`.
+            The wheel and its SHA-256 checksum are attached to this prerelease.
+          prerelease: true
+          files: |
+            dist/*.whl
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
