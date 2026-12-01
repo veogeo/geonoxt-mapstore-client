@@ -1,6 +1,7 @@
-import { refreshSuccess, updateRequestsRules } from '@mapstore/framework/actions/security';
+import { refreshSuccess } from '@mapstore/framework/actions/security';
 import { getStore } from '@mapstore/framework/utils/StateUtils';
-import { getRequestRules } from '@js/api/geonode/security';
+import { getConfigProp } from '@mapstore/framework/utils/ConfigUtils';
+import { getEndpointUrl, OIDC_CONFIG } from '@js/api/geonode/v2/constants';
 import {
     getOidcAccessToken,
     getOidcAccessTokenExpiresAt,
@@ -64,46 +65,25 @@ export const isConfiguredGeoServerRequest = (
     }
 };
 
-const matchingBearerRule = (rules, requestUrl) => (rules || []).find((rule) => {
-    const authorization = rule?.headers?.Authorization || rule?.headers?.authorization;
-    if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) return false;
-    if (rule.expires) {
-        const expiresAt = typeof rule.expires === 'number'
-            ? (rule.expires < 1e12 ? rule.expires * 1000 : rule.expires)
-            : Date.parse(rule.expires);
-        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() + 30000) return false;
+let oidcClientConfigPromise;
+const loadOidcClientConfig = () => {
+    if (!oidcClientConfigPromise) {
+        oidcClientConfigPromise = fetch(getEndpointUrl(OIDC_CONFIG), {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' }
+        })
+            .then((response) => {
+                if (!response.ok) throw new Error(`GeoNode OIDC config failed with HTTP ${response.status}.`);
+                return response.json();
+            })
+            .finally(() => { oidcClientConfigPromise = undefined; });
     }
-    try {
-        return !!rule.urlPattern && new RegExp(rule.urlPattern, 'i').test(requestUrl);
-    } catch (error) {
-        return false;
-    }
-});
-
-let requestRulesPromise;
-const loadRequestRules = () => {
-    if (!requestRulesPromise) {
-        requestRulesPromise = getRequestRules()
-            .then(({ rules = [] } = {}) => rules)
-            .finally(() => { requestRulesPromise = undefined; });
-    }
-    return requestRulesPromise;
+    return oidcClientConfigPromise;
 };
 
-const getGeoServerBearerRule = async(requestUrl, security, store) => {
-    let rule = matchingBearerRule(security?.rules, requestUrl);
-    if (rule) return rule;
-
-    const rules = await loadRequestRules();
-    store?.dispatch?.(updateRequestsRules(rules));
-    rule = matchingBearerRule(rules, requestUrl);
-    if (!rule) {
-        throw new Error(
-            'GeoNode did not provide a valid Bearer rule for the configured GeoServer URL.'
-        );
-    }
-    return rule;
-};
+const getConfiguredGeoServerLocation = (oidcConfig) => oidcConfig?.geoserver_public_location
+    || getConfigProp('geoNodeSettings')?.geoserverUrl;
 
 export const applyGeoServerBearerAuthorization = async(
     requestConfig,
@@ -116,8 +96,8 @@ export const applyGeoServerBearerAuthorization = async(
     // created (or without a MapStore store entirely). StateUtils.getStore()
     // returns an empty object in that case, so guard the method itself.
     const security = typeof store?.getState === 'function' ? store.getState()?.security : undefined;
-    const oidcConfig = security?.user?.oidc_config;
-    if (!oidcConfig?.enabled) return requestConfig;
+    let oidcConfig = security?.user?.oidc_config;
+    const configuredGeoServerLocation = getConfiguredGeoServerLocation(oidcConfig);
 
     let requestUrl;
     try {
@@ -125,23 +105,26 @@ export const applyGeoServerBearerAuthorization = async(
     } catch (error) {
         return requestConfig;
     }
-    if (!isConfiguredGeoServerRequest(requestUrl, currentUrl, oidcConfig.geoserver_public_location)) {
+    // The page's public GeoServer URL is available before the account adapter
+    // finishes OIDC initialization. Use it to scope the lookup so we don't load
+    // auth configuration for unrelated requests.
+    if (!configuredGeoServerLocation
+        || !isConfiguredGeoServerRequest(requestUrl, currentUrl, configuredGeoServerLocation)) {
         return requestConfig;
     }
 
-    // Use GeoNode's short-lived, GeoServer-scoped rule for Cloud Run's separate
-    // origin. The OIDC provider token is never forwarded to a different host.
-    if (!isSameOriginGeoServerRequest(requestUrl, currentUrl, oidcConfig.geoserver_public_location)) {
-        const rule = await getGeoServerBearerRule(requestUrl, security, store);
-        const authorization = rule.headers.Authorization || rule.headers.authorization;
-        return {
-            ...requestConfig,
-            headers: {
-                ...(requestConfig.headers || {}),
-                Authorization: authorization
-            }
-        };
+    if (!oidcConfig?.enabled) {
+        oidcConfig = await loadOidcClientConfig();
+        if (!oidcConfig?.enabled) return requestConfig;
     }
+    const oidcGeoServerLocation = oidcConfig.geoserver_public_location || configuredGeoServerLocation;
+    if (!isConfiguredGeoServerRequest(requestUrl, currentUrl, oidcGeoServerLocation)) {
+        throw new Error('GeoServer OIDC configuration does not match the request URL.');
+    }
+
+    // The request-rules endpoint returns a MapStore placeholder (`${securityToken}`),
+    // not a usable token. Resolve the OIDC JWT itself, then scope it to the
+    // configured GeoServer origin and path above.
 
     let accessToken = security?.token;
 
