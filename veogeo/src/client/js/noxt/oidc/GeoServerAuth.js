@@ -108,8 +108,10 @@ export const applyGeoServerBearerAuthorization = async(
     // The page's public GeoServer URL is available before the account adapter
     // finishes OIDC initialization. Use it to scope the lookup so we don't load
     // auth configuration for unrelated requests.
-    if (!configuredGeoServerLocation
-        || !isConfiguredGeoServerRequest(requestUrl, currentUrl, configuredGeoServerLocation)) {
+    const isConfiguredRequest = configuredGeoServerLocation
+        ? isConfiguredGeoServerRequest(requestUrl, currentUrl, configuredGeoServerLocation)
+        : isSameOriginGeoServerRequest(requestUrl, currentUrl);
+    if (!isConfiguredRequest) {
         return requestConfig;
     }
 
