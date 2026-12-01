@@ -1,0 +1,70 @@
+--- a/web/client/utils/ogc/WFS/base.js
++++ b/web/client/utils/ogc/WFS/base.js
+@@ -70,6 +70,7 @@
+  * @return {string}   url of the schemaLocation
+  */
+ export const schemaLocation = (d) => d.targetNamespace;
++export const getTargetPrefix = (d) => d.targetPrefix || (d.targetNamespace === "http://geonode" ? "geonode" : undefined);
+ export const isValidValue = (v, pd) =>
+     pd === undefined
+     || pd === null
+@@ -82,7 +83,10 @@
+  * @param  {object} d describeFeatureType
+  * @return {string}   the attribute. e.g. xmlns:topp="http://example.com/topp"
+  */
+-export const featureTypeSchema = (d) => `xmlns:${d.targetPrefix}="${schemaLocation(d)}"`;
++export const featureTypeSchema = (d) => {
++    const targetPrefix = getTargetPrefix(d);
++    return targetPrefix ? `xmlns:${targetPrefix}="${schemaLocation(d)}"` : "";
++};
+ /**
+  * Retrieve the value of the feature in GeoJSON to output the Geometry
+  * @param  {object|number|string} value               the value
+@@ -116,7 +120,11 @@
+  * @example
+  * getTypeName({targetPrefix: "topp",featureTypes: [{typeName: "states"}]}); // --> topp:states
+  */
+-export const getTypeName = (dft) => dft.targetPrefix ? dft.targetPrefix + ":" + dft.featureTypes[0].typeName : dft.featureTypes[0].typeName;
++export const getTypeName = (dft) => {
++    const targetPrefix = getTargetPrefix(dft);
++    const typeName = dft.featureTypes[0].typeName;
++    return targetPrefix ? `${targetPrefix}:${typeName}` : typeName;
++};
+ 
+ export const isValid = (f, describe) => getFeatureTypeProperties(describe).map( pd => isValidProperty(f, pd));
+ export const isValidValueForPropertyName = (v, name, desc) => isValidValue(v, getPropertyDescriptor(name, desc));
+--- a/web/client/utils/ogc/WFST/RequestBuilder.js
++++ b/web/client/utils/ogc/WFST/RequestBuilder.js
+@@ -11,7 +11,7 @@
+ import {transaction} from './transaction';
+ import {deleteFeaturesByFilter, deleteFeature} from './delete';
+ import {update, propertyChange} from './update';
+-import {getPropertyDescriptor, getValue, findGeometryProperty, featureTypeSchema} from "../WFS/base";
++import {getPropertyDescriptor, getValue, findGeometryProperty, featureTypeSchema, getTargetPrefix} from "../WFS/base";
+ import wfsRequestBuilder from '../WFS/RequestBuilder';
+ 
+ const mergeArray = (e, arr2) => arr2 && arr2.length > 0 ? [e, ...arr2] : e;
+@@ -19,7 +19,7 @@
+     this.version = wfsVersion;
+ };
+ const getTypeName = dft => get(dft, "featureTypes[0].typeName");
+-const getFullQualifiedTypeName = dft => dft.targetPrefix ? `${dft.targetPrefix}:${getTypeName(dft)}` : getTypeName(dft);
++const getFullQualifiedTypeName = dft => getTargetPrefix(dft) ? `${getTargetPrefix(dft)}:${getTypeName(dft)}` : getTypeName(dft);
+ const getGeometryName = (f, describe) => f.geometry_name || findGeometryProperty(describe)?.name;
+ const getPropertyName = (name, describe) => name === "geometry" || name === getGeometryName({}, describe) ? getGeometryName({}, describe) : name;
+ /**
+@@ -60,10 +60,11 @@
+     if (wfsVersion !== "1.1.0") {
+         throw new WFSVersionNotSupportedException(wfsVersion);
+     }
+-    const toFeature = (f) => feature( describe.targetPrefix, getTypeName(describe), Object.keys(f.properties || [])
++    const targetPrefix = getTargetPrefix(describe);
++    const toFeature = (f) => feature( targetPrefix, getTypeName(describe), Object.keys(f.properties || [])
+         .filter(k => getPropertyDescriptor(k, describe))
+-        .map((key) => attribute(describe.targetPrefix, key, getValue(f.properties[key], key, describe)))
+-        .concat(f.geometry ? attribute(describe.targetPrefix, getGeometryName(f, describe), getValue(f.geometry, getGeometryName(f, describe), describe) ) : [])
++        .map((key) => attribute(targetPrefix, key, getValue(f.properties[key], key, describe)))
++        .concat(f.geometry ? attribute(targetPrefix, getGeometryName(f, describe), getValue(f.geometry, getGeometryName(f, describe), describe) ) : [])
+     );
+     const toFeatures = (f) => f.features ? f.features.map(toFeature) : toFeature(f);
+     return {

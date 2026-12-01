@@ -1,0 +1,34 @@
+--- a/web/client/epics/wfsquery.js
++++ b/web/client/epics/wfsquery.js
+@@ -186,9 +186,21 @@
+             const defaultSortOptions = getDefaultSortOptions(getFirstAttribute(store.getState()));
+             const sortOptions = action?.filterObj?.sortOptions || defaultSortOptions;
+             const totalFeatures = paginationInfo.totalFeatures(store.getState());
+-            const searchUrl = ConfigUtils.filterUrlParams(action.searchUrl, authkeyParamNameSelector(store.getState()));
+             // getSelected Layer and merge layerFilter and cql_filter in params  with action filter
+             const layer = selectedLayerSelector(store.getState());
++            const geoNodeSettings = ConfigUtils.getConfigProp("geoNodeSettings") || {};
++            const configuredGeoServerUrl = geoNodeSettings.geoserverUrl;
++            const normalizedGeoServerUrl = typeof configuredGeoServerUrl === "string"
++                ? configuredGeoServerUrl.replace(/\/+$/, "")
++                : "";
++            const defaultSearchUrl = normalizedGeoServerUrl
++                ? `${normalizedGeoServerUrl}${/(?:\/ows|\/wfs)$/i.test(normalizedGeoServerUrl) ? "" : "/wfs"}`
++                : null;
++            const requestedSearchUrl = action.searchUrl || layer?.search?.url || defaultSearchUrl;
++            if (!requestedSearchUrl) {
++                return Rx.Observable.of(queryError(new Error("No WFS query URL is configured for this layer")));
++            }
++            const searchUrl = ConfigUtils.filterUrlParams(requestedSearchUrl, authkeyParamNameSelector(store.getState()));
+             const useLayerFilter = useLayerFilterSelector(store.getState());
+ 
+             const {layerFilter, params = {}} = layer ?? {};
+@@ -209,7 +221,7 @@
+             // TODO refactor, the layer that should be used should be the used when the feature grid is opened from the toc, see #6430
+             return Rx.Observable.merge(
+                 getLayerJSONFeature({...layer, name: action.filterObj.featureTypeName || layer?.name, search: {...(layer?.search ?? {}), url}}, ogcFilter, options)
+-                    .map(data => querySearchResponse(data, action.searchUrl, action.filterObj, action.queryOptions, action.reason))
++                    .map(data => querySearchResponse(data, searchUrl, action.filterObj, action.queryOptions, action.reason))
+                     .catch(error => Rx.Observable.of(queryError(error)))
+                     .startWith(featureLoading(true))
+                     .concat(Rx.Observable.of(featureLoading(false)), Rx.Observable.of(layerLoad(layer?.id)))
