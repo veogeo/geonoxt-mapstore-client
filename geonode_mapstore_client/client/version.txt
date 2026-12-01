@@ -1,1 +1,1 @@
-geonode-mapstore-client-vmaster-b924e0ba82a526b8cf289658767a22ca447aaa43
+geonode-mapstore-client-vmaster-182e2bc80d9e0e9ffe44ecebea2a2d6dc7881e62
