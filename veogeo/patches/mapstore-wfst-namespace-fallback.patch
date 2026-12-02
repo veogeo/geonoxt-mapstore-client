@@ -76,35 +76,3 @@
      );
      const toFeatures = (f) => f.features ? f.features.map(toFeature) : toFeature(f);
      return {
---- a/web/client/epics/featuregrid.js
-+++ b/web/client/epics/featuregrid.js
-@@ -237,6 +237,21 @@
- const save = (url, body) => Rx.Observable.defer(() => axios.post(url, body, {headers: { 'Content-Type': 'application/xml'}}))
-     .let(interceptOGCError);
--
-+
-+const getTransactionDescribe = (state) => {
-+    const describe = describeSelector(state);
-+    const layerName = getWFSLayerName(selectedLayerSelector(state));
-+    if (!describe?.featureTypes?.length || !layerName) return describe;
-+    const nameParts = layerName.split(":");
-+    const typeName = nameParts.pop();
-+    return {
-+        ...describe,
-+        ...(nameParts.length ? {targetPrefix: nameParts.join(":")} : {}),
-+        featureTypes: describe.featureTypes.map((featureType, index) => index === 0
-+            ? {...featureType, typeName}
-+            : featureType)
-+    };
-+};
-+
- const createSaveChangesFlow = (changes = {}, newFeatures = [], describeFeatureType, url) => save(
-     url,
-     createChangesTransaction(changes, newFeatures, requestBuilder(describeFeatureType))
-@@ -713,5 +728,5 @@
-                 createSaveChangesFlow(
-                     changesMapSelector(store.getState()),
-                     newFeaturesSelector(store.getState()),
--                    describeSelector(store.getState()),
-+                    getTransactionDescribe(store.getState()),
-                     wfsURL(store.getState())

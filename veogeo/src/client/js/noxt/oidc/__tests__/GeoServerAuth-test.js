@@ -13,7 +13,7 @@ const makeAccessToken = (expiresAt) => {
     return `header.${payload}.signature`;
 };
 
-describe('GeoServer OIDC request authentication', () => {
+describe('OIDC request authentication', () => {
     it('matches only direct same-origin GeoServer paths', () => {
         expect(isSameOriginGeoServerRequest('/geoserver/wfs', 'http://localhost/catalogue/')).toBe(true);
         expect(isSameOriginGeoServerRequest('/gs/wfs', 'http://localhost/catalogue/')).toBe(false);
@@ -21,10 +21,11 @@ describe('GeoServer OIDC request authentication', () => {
         expect(isSameOriginGeoServerRequest('/api/v2/datasets', 'http://localhost/')).toBe(false);
     });
 
-    it('adds the current OIDC JWT only to same-origin GeoServer requests', async() => {
+    it('adds the current OIDC JWT only to GeoNode and configured GeoServer requests', async() => {
         const token = makeAccessToken(Math.floor(Date.now() / 1000) + 3600);
+        const oidcConfig = { enabled: true, geoserver_public_location: 'http://localhost/geoserver' };
         const store = {
-            getState: () => ({ security: { token, user: { oidc_config: { enabled: true } } } }),
+            getState: () => ({ security: { token, user: { oidc_config: oidcConfig } } }),
             dispatch: () => {}
         };
         const request = await applyGeoServerBearerAuthorization(
@@ -35,13 +36,33 @@ describe('GeoServer OIDC request authentication', () => {
         expect(request.headers.Authorization).toBe(`Bearer ${token}`);
 
         const apiRequest = { url: '/api/v2/datasets', headers: {} };
-        expect(await applyGeoServerBearerAuthorization(apiRequest, store, 'http://localhost/')).toBe(apiRequest);
+        const authenticatedApiRequest = await applyGeoServerBearerAuthorization(apiRequest, store, 'http://localhost/');
+        expect(authenticatedApiRequest.headers.Authorization).toBe(`Bearer ${token}`);
+
+        oidcConfig.geoserver_public_location = 'https://geoserver.example/geoserver';
+        const configuredGeoServerRequest = await applyGeoServerBearerAuthorization(
+            { url: 'https://geoserver.example/geoserver/wfs', headers: {} },
+            store,
+            'http://localhost/'
+        );
+        expect(configuredGeoServerRequest.headers.Authorization).toBe(`Bearer ${token}`);
+
+        const unrelatedRequest = { url: 'https://external.example/api/v2/datasets', headers: {} };
+        const unchangedRequest = await applyGeoServerBearerAuthorization(
+            unrelatedRequest,
+            store,
+            'http://localhost/'
+        );
+        expect(unchangedRequest).toBe(unrelatedRequest);
     });
 
     it('recovers a missing Redux token through the active OIDC provider session', async() => {
         const recoveredToken = makeAccessToken(Math.floor(Date.now() / 1000) + 3600);
         const store = {
-            getState: () => ({ security: { user: { oidc_config: { enabled: true } } } }),
+            getState: () => ({ security: { user: { oidc_config: {
+                enabled: true,
+                geoserver_public_location: 'http://localhost/geoserver'
+            } } } }),
             dispatch: () => {}
         };
         let recoveryOptions;
@@ -63,7 +84,10 @@ describe('GeoServer OIDC request authentication', () => {
         const expiredToken = makeAccessToken(Math.floor(Date.now() / 1000) - 30);
         const recoveredToken = makeAccessToken(Math.floor(Date.now() / 1000) + 3600);
         const store = {
-            getState: () => ({ security: { token: expiredToken, user: { oidc_config: { enabled: true } } } }),
+            getState: () => ({ security: { token: expiredToken, user: { oidc_config: {
+                enabled: true,
+                geoserver_public_location: 'http://localhost/geoserver'
+            } } } }),
             dispatch: () => {}
         };
         const request = await applyGeoServerBearerAuthorization(
@@ -81,7 +105,10 @@ describe('GeoServer OIDC request authentication', () => {
         const refreshedToken = makeAccessToken(Math.floor(Date.now() / 1000) + 3600);
         const dispatched = [];
         const store = {
-            getState: () => ({ security: { token: currentToken, user: { oidc_config: { enabled: true } } } }),
+            getState: () => ({ security: { token: currentToken, user: { oidc_config: {
+                enabled: true,
+                geoserver_public_location: 'http://localhost/geoserver'
+            } } } }),
             dispatch: (action) => dispatched.push(action)
         };
         const refreshTokenIfNeeded = () => Promise.resolve({

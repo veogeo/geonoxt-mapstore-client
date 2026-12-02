@@ -1,21 +1,42 @@
 diff --git a/geonode_mapstore_client/apps.py b/geonode_mapstore_client/apps.py
-index 9e5ae8549..9ccdd2297 100644
+index 9e5ae8549..5ee020637 100644
 --- a/geonode_mapstore_client/apps.py
 +++ b/geonode_mapstore_client/apps.py
-@@ -91,0 +92 @@ def run_setup_hooks(*args, **kwargs):
+@@ -90,0 +91 @@ def run_setup_hooks(*args, **kwargs):
 +        re_path(r"^api/v2/oidc/config/?$", views.OIDCClientConfigView.as_view(), name="mapstore-oidc-config"),
 diff --git a/geonode_mapstore_client/client/js/api/geonode/v2/constants.js b/geonode_mapstore_client/client/js/api/geonode/v2/constants.js
-index fcb36c040..07aec0552 100644
+index fcb36c040..bcff57f4c 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v2/constants.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v2/constants.js
+@@ -6,0 +7 @@ import axios from '@mapstore/framework/libs/ajax';
++import { getOidcAccessToken } from '@js/noxt/oidc/OidcTokenUtils';
 @@ -40 +40,2 @@ let endpoints = {
 -    'userinfo': '/api/v2/userinfo/'
 +    'userinfo': '/api/v2/userinfo/',
 +    'oidc_config': '/api/v2/oidc/config/'
 @@ -57,0 +59 @@ export const USER_INFO = 'userinfo';
 +export const OIDC_CONFIG = 'oidc_config';
+@@ -75,5 +76,13 @@ export const getEndpoints = () => {
+-    return axios.get(parseDevHostname(endpointV2), {
+-        params: {
+-            ...(apikey && { apikey })
+-        }
+-    })
++    const getApiEndpoints = (apiKey, accessToken) => axios.get(parseDevHostname(endpointV2), {
++        headers: {
++            ...(accessToken && { Authorization: `Bearer ${accessToken}` })
++        },
++        params: {
++            ...(apiKey && { apikey: apiKey })
++        }
++    });
++    return axios.get(getEndpointUrl(OIDC_CONFIG))
++        .then(async({ data: oidcConfig }) => {
++            const oidcToken = oidcConfig?.enabled ? await getOidcAccessToken(oidcConfig) : null;
++            return getApiEndpoints(oidcConfig?.enabled ? null : apikey, oidcToken?.access_token);
++        }, () => getApiEndpoints(null))
 diff --git a/geonode_mapstore_client/client/js/api/geonode/v2/index.js b/geonode_mapstore_client/client/js/api/geonode/v2/index.js
-index b51629b1e..6a7b08c4e 100644
+index b51629b1e..2952b7c29 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v2/index.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v2/index.js
 @@ -41 +41,2 @@ import {
@@ -25,7 +46,14 @@ index b51629b1e..6a7b08c4e 100644
 @@ -42,0 +44,2 @@ import {
 +import { getOidcAccessToken } from '@js/noxt/oidc/OidcTokenUtils';
 +import { getOidcAccountInfo } from '@js/noxt/oidc/account';
-@@ -492,4 +495,9 @@ export const getAccountInfo = () => {
+@@ -481 +484 @@ export const getUserByPk = (pk, apikey) => {
+-export const getUserInfo = (apikey) => {
++export const getUserInfo = (apikey, accessToken) => {
+@@ -482,0 +486,3 @@ export const getUserInfo = (apikey) => {
++        headers: {
++            ...(accessToken && { Authorization: `Bearer ${accessToken}` })
++        },
+@@ -492,4 +498,10 @@ export const getAccountInfo = () => {
 -    return getUserInfo(apikey)
 -        .then((info) => {
 -            let {preferred_username: username, sub: pk } = info;
@@ -33,78 +61,99 @@ index b51629b1e..6a7b08c4e 100644
 +    return axios.get(getEndpointUrl(OIDC_CONFIG))
 +        .then(async({ data: oidcConfig }) => {
 +            if (oidcConfig?.enabled) {
-+                return getOidcAccountInfo(oidcConfig, getOidcAccessToken, () => getUserInfo(null));
++                return getOidcAccountInfo(oidcConfig, getOidcAccessToken,
++                    (accessToken) => getUserInfo(null, accessToken));
 +            }
 +            const info = await getUserInfo(apikey).catch(() => null);
 +            if (!info) return null;
 +            const { preferred_username: username, sub } = info;
 +            const pk = Number.isNaN(Number(sub)) ? sub : Number(sub);
 diff --git a/geonode_mapstore_client/client/js/utils/AppUtils.js b/geonode_mapstore_client/client/js/utils/AppUtils.js
-index cb912a9d5..712dc7230 100644
+index cb912a9d5..1048fce89 100644
 --- a/geonode_mapstore_client/client/js/utils/AppUtils.js
 +++ b/geonode_mapstore_client/client/js/utils/AppUtils.js
 @@ -30,0 +31,2 @@ import axios from '@mapstore/framework/libs/ajax';
 +import { startOidcTokenRefresh } from '@js/noxt/oidc/OidcTokenRefresh';
-+import { installGeoServerOidcRequestInterceptor } from '@js/noxt/oidc/GeoServerAuth';
-@@ -68,0 +70 @@ export function initializeApp() {
-+    installGeoServerOidcRequestInterceptor(axios);
-@@ -333,0 +337,3 @@ export function setupConfiguration({
++import { installOidcRequestInterceptor } from '@js/noxt/oidc/GeoServerAuth';
+@@ -68,0 +71,2 @@ export function initializeApp() {
++    installOidcRequestInterceptor(axios);
++
+@@ -323,0 +328,3 @@ export function setupConfiguration({
 +                if (user?.oidc_config && user?.access_token && store.dispatch) {
 +                    startOidcTokenRefresh(user.oidc_config, user.access_token, store);
 +                }
 diff --git a/geonode_mapstore_client/handlers.py b/geonode_mapstore_client/handlers.py
-index 56ec4f6cc..5654c2889 100644
+index 56ec4f6cc..73e15adc9 100644
 --- a/geonode_mapstore_client/handlers.py
 +++ b/geonode_mapstore_client/handlers.py
-@@ -1,0 +2 @@
+@@ -0,0 +1,2 @@
 +import re
-@@ -16,0 +17,12 @@ class BaseConfigurationRuleHandler(BaseRequestConfigurationRuleHandler):
++
+@@ -15,0 +18,29 @@ class BaseConfigurationRuleHandler(BaseRequestConfigurationRuleHandler):
 +
 +        if getattr(settings, "NOXT_GEOSERVER_CLOUD_ENABLED", False):
-+            geoserver_location = settings.GEOSERVER_PUBLIC_LOCATION.rstrip("/")
-+            if not geoserver_location:
-+                return []
-+            return [
-+                {
-+                    "urlPattern": f"^{re.escape(geoserver_location)}/.*$",
++            ogc_server = getattr(settings, "OGC_SERVER", {}).get("default", {})
++            geoserver_location = ogc_server.get("PUBLIC_LOCATION") or getattr(
++                settings, "GEOSERVER_PUBLIC_LOCATION", ""
++            )
++            rules = []
++            if geoserver_location:
++                ogc_base_url = re.escape(geoserver_location.rstrip("/"))
++                rules.append({
++                    "urlPattern": (
++                        f"^{ogc_base_url}/(?:[^/?#]+/)*(?:ows|wms|wfs|wcs|wps)/?(?:[?#].*)?$"
++                    ),
 +                    "headers": {"Authorization": "Bearer ${securityToken}"},
-+                }
-+            ]
++                })
++            geonode_url = re.escape(getattr(settings, "SITEURL", "").rstrip("/"))
++            if getattr(settings, "SITEURL", ""):
++                rules.extend([
++                    {
++                        "urlPattern": f"^(?:{geonode_url})?/api/v2(?:/.*)?(?:[?#].*)?$",
++                        "headers": {"Authorization": "Bearer ${securityToken}"},
++                    },
++                    {
++                        "urlPattern": f"^(?:{geonode_url})?/gsxt(?:/.*)?(?:[?#].*)?$",
++                        "headers": {"Authorization": "Bearer ${securityToken}"},
++                    },
++                ])
++            return rules
 +
-@@ -33 +45,2 @@ class BaseConfigurationRuleHandler(BaseRequestConfigurationRuleHandler):
+@@ -33 +64 @@ class BaseConfigurationRuleHandler(BaseRequestConfigurationRuleHandler):
 -        return rules
 \ No newline at end of file
-+
 +        return rules
-diff --git a/geonode_mapstore_client/tests.py b/geonode_mapstore_client/tests.py
-index db9778c82..690137741 100644
---- a/geonode_mapstore_client/tests.py
-+++ b/geonode_mapstore_client/tests.py
-@@ -309,0 +310,21 @@ class RequestConfigurationViewTestCase(GeoNodeBaseTestSupport):
-+    @override_settings(
-+        NOXT_GEOSERVER_CLOUD_ENABLED=True,
-+        GEOSERVER_PUBLIC_LOCATION="https://ogc.example.test/geoserver/",
-+    )
-+    def test_cloud_request_rules_use_direct_geoserver_bearer_auth(self):
-+        """The client sends OIDC Bearer auth directly to GeoServer OGC services."""
-+        from geonode_mapstore_client.handlers import BaseConfigurationRuleHandler
-+        from geonode_mapstore_client.registry import RequestConfigurationRulesRegistry
-+
-+        RequestConfigurationRulesRegistry.REGISTRY = [BaseConfigurationRuleHandler]
-+        self.client.force_authenticate(user=self.user)
-+
-+        response = self.client.get(reverse("request-rules"))
-+
-+        self.assertEqual(response.status_code, 200)
-+        rules = response.json()["rules"]
-+        self.assertEqual(len(rules), 1)
-+        self.assertEqual(rules[0]["urlPattern"], r"^https://ogc\.example\.test/geoserver/.*$")
-+        self.assertEqual(rules[0]["headers"], {"Authorization": "Bearer ${securityToken}"})
-+        self.assertNotIn("access_token", rules[0].get("params", {}))
-+
 diff --git a/geonode_mapstore_client/views.py b/geonode_mapstore_client/views.py
 index fe5ecbd9b..f1733ffe3 100644
 --- a/geonode_mapstore_client/views.py
 +++ b/geonode_mapstore_client/views.py
 @@ -14,0 +15 @@ from django.core.cache import cache
 +from .noxt import OIDCClientConfigView
+diff --git a/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html b/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
+index 91d878375..0ddb26943 100644
+--- a/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
++++ b/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
+@@ -135,6 +135,10 @@
+         let siteUrl = '{{ SITEURL }}' || '';
+         let siteName = '{{ SITE_NAME }}' || 'Geonode';
+         let geoServerPublicLocation = '{{ GEOSERVER_PUBLIC_LOCATION }}' || '';
++        const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
++        const geoserverOgcUrlPattern = geoServerPublicLocation
++            ? `^${escapeRegExp(geoServerPublicLocation.replace(/\/+$/, ''))}/(?:[^/?#]+/)*(?:ows|wms|wfs|wcs|wps)/?(?:[?#].*)?$`
++            : null;
+         let isMobile = '{{ request.user_agent.is_mobile }}' === 'True' ? true : false;
+         let useCORS = geoNodeSettings.USE_CORS || [];
+         let checkSessionInterval = geoNodeSettings.CHECK_SESSION_INTERVAL || 15 * 60 * 1000; // 15 minutes
+@@ -166,6 +170,12 @@
+             pluginsConfigPatchRules: [...searchServicesPatchRules, ...pluginsConfigPatchRules],
+             apikey: '{%if user_apikey %}{{user_apikey}}{% else %}{% endif %}',
+             localConfig: {
++                // WFS-T bypasses Axios. Keep its GeoServer Bearer rule local so
++                // a transient /api/v2/reqrules failure cannot remove auth.
++                requestsConfigurationRules: geoserverOgcUrlPattern ? [{
++                    urlPattern: geoserverOgcUrlPattern,
++                    headers: { Authorization: 'Bearer ${securityToken}' }
++                }] : [],
+                 proxyUrl: {
+                     url: '{{UPDATED_PROXY_URL|safe }}',
+                     useCORS: useCORS

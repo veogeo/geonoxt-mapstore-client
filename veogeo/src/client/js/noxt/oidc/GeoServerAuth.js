@@ -28,6 +28,23 @@ export const isSameOriginGeoServerRequest = (requestUrl, currentUrl, geoserverPu
     }
 };
 
+/**
+ * GeoNode's API and dataset-scoped GSXT gateway share the active OIDC access
+ * token. Keep this rule same-origin and exclude the public OIDC config route.
+ */
+export const isGeoNodeBearerRequest = (requestUrl, currentUrl) => {
+    try {
+        const page = new URL(currentUrl);
+        const request = new URL(requestUrl, page);
+        if (request.origin !== page.origin) return false;
+        const pathname = request.pathname.replace(/\/+$/, '') || '/';
+        if (/\/api\/v2\/oidc\/config$/.test(pathname)) return false;
+        return /\/(?:api\/v2|gsxt)(?:\/|$)/.test(pathname);
+    } catch (error) {
+        return false;
+    }
+};
+
 const resolveRequestUrl = (requestConfig, currentUrl) => {
     const requestUrl = requestConfig.url || '';
     if (/^[a-z][a-z\d+.-]*:/i.test(requestUrl)) return new URL(requestUrl).href;
@@ -85,7 +102,7 @@ const loadOidcClientConfig = () => {
 const getConfiguredGeoServerLocation = (oidcConfig) => oidcConfig?.geoserver_public_location
     || getConfigProp('geoNodeSettings')?.geoserverUrl;
 
-export const applyGeoServerBearerAuthorization = async(
+export const applyOidcBearerAuthorization = async(
     requestConfig,
     store,
     currentUrl = window.location.href,
@@ -108,10 +125,21 @@ export const applyGeoServerBearerAuthorization = async(
     // The page's public GeoServer URL is available before the account adapter
     // finishes OIDC initialization. Use it to scope the lookup so we don't load
     // auth configuration for unrelated requests.
+    const isGeoNodeRequest = isGeoNodeBearerRequest(requestUrl, currentUrl);
     const isConfiguredRequest = configuredGeoServerLocation
         ? isConfiguredGeoServerRequest(requestUrl, currentUrl, configuredGeoServerLocation)
         : isSameOriginGeoServerRequest(requestUrl, currentUrl);
-    if (!isConfiguredRequest) {
+    if (!isGeoNodeRequest && !isConfiguredRequest) {
+        return requestConfig;
+    }
+
+    const configuredAuthorization = requestConfig.headers?.Authorization
+        || requestConfig.headers?.authorization
+        || requestConfig.headers?.get?.('Authorization');
+    const configuredBearerToken = /^Bearer\s+(.+)$/i.exec(String(configuredAuthorization || ''))?.[1];
+    if (configuredAuthorization
+        && !String(configuredAuthorization).includes('${securityToken}')
+        && !configuredBearerToken) {
         return requestConfig;
     }
 
@@ -120,15 +148,15 @@ export const applyGeoServerBearerAuthorization = async(
         if (!oidcConfig?.enabled) return requestConfig;
     }
     const oidcGeoServerLocation = oidcConfig.geoserver_public_location || configuredGeoServerLocation;
-    if (!isConfiguredGeoServerRequest(requestUrl, currentUrl, oidcGeoServerLocation)) {
+    if (!isGeoNodeRequest && !isConfiguredGeoServerRequest(requestUrl, currentUrl, oidcGeoServerLocation)) {
         throw new Error('GeoServer OIDC configuration does not match the request URL.');
     }
 
-    // The request-rules endpoint returns a MapStore placeholder (`${securityToken}`),
-    // not a usable token. Resolve the OIDC JWT itself, then scope it to the
-    // configured GeoServer origin and path above.
+    // Resolve the active provider's OIDC JWT directly. GeoNode API/GSXT calls
+    // are limited to same-origin paths; OGC calls are limited to GeoServer's
+    // configured public origin and path.
 
-    let accessToken = security?.token;
+    let accessToken = security?.token || configuredBearerToken;
 
     let recoveryAttempted = false;
     let tokenSet;
@@ -171,7 +199,7 @@ export const applyGeoServerBearerAuthorization = async(
         expiresAt = getOidcAccessTokenExpiresAt(accessToken);
     }
     if (!expiresAt || expiresAt <= Date.now()) {
-        throw new Error('A valid OIDC access token is required for GeoServer Cloud requests.');
+        throw new Error(`A valid OIDC access token is required for ${isGeoNodeRequest ? 'GeoNode' : 'GeoServer'} requests.`);
     }
 
     return {
@@ -183,11 +211,16 @@ export const applyGeoServerBearerAuthorization = async(
     };
 };
 
+// Retain the old export name for the existing focused GeoServer call sites.
+export const applyGeoServerBearerAuthorization = applyOidcBearerAuthorization;
+
 let interceptorId;
 
-export const installGeoServerOidcRequestInterceptor = (axios) => {
+export const installOidcRequestInterceptor = (axios) => {
     if (interceptorId !== undefined) axios.interceptors.request.eject(interceptorId);
     interceptorId = axios.interceptors.request.use((requestConfig) =>
-        applyGeoServerBearerAuthorization(requestConfig, getStore())
+        applyOidcBearerAuthorization(requestConfig, getStore())
     );
 };
+
+export const installGeoServerOidcRequestInterceptor = installOidcRequestInterceptor;
