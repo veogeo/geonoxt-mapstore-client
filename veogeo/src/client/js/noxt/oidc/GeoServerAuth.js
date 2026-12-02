@@ -133,9 +133,12 @@ export const applyOidcBearerAuthorization = async(
         return requestConfig;
     }
 
+    const getHeader = requestConfig.headers?.get;
     const configuredAuthorization = requestConfig.headers?.Authorization
         || requestConfig.headers?.authorization
-        || requestConfig.headers?.get?.('Authorization');
+        || (typeof getHeader === 'function'
+            ? getHeader.call(requestConfig.headers, 'Authorization')
+            : undefined);
     const configuredBearerToken = /^Bearer\s+(.+)$/i.exec(String(configuredAuthorization || ''))?.[1];
     if (configuredAuthorization
         && !String(configuredAuthorization).includes('${securityToken}')

@@ -21,6 +21,23 @@ describe('OIDC request authentication', () => {
         expect(isSameOriginGeoServerRequest('/api/v2/datasets', 'http://localhost/')).toBe(false);
     });
 
+    it('handles header objects with a non-callable get property', async() => {
+        const token = makeAccessToken(Math.floor(Date.now() / 1000) + 3600);
+        const store = {
+            getState: () => ({ security: { token, user: { oidc_config: {
+                enabled: true,
+                geoserver_public_location: 'http://localhost/geoserver'
+            } } } }),
+            dispatch: () => {}
+        };
+        const request = await applyGeoServerBearerAuthorization(
+            { url: '/geoserver/wfs', headers: { get: 'header-value' } },
+            store,
+            'http://localhost/catalogue/'
+        );
+        expect(request.headers.Authorization).toBe(`Bearer ${token}`);
+    });
+
     it('adds the current OIDC JWT only to GeoNode and configured GeoServer requests', async() => {
         const token = makeAccessToken(Math.floor(Date.now() / 1000) + 3600);
         const oidcConfig = { enabled: true, geoserver_public_location: 'http://localhost/geoserver' };
