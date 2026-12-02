@@ -7,11 +7,12 @@ mapstore_core="$repo_root/geonode_mapstore_client/client/MapStore2"
 apply_patch() {
     local target_repo="$1"
     local patch_file="$2"
-    if git -C "$target_repo" apply --reverse --check "$patch_file" >/dev/null 2>&1; then
+    # Some checked-in GeoNode files use CRLF; tolerate checkout line-ending normalization.
+    if git -C "$target_repo" apply --ignore-space-change --reverse --check "$patch_file" >/dev/null 2>&1; then
         echo "Already applied: $(basename "$patch_file")"
     else
-        git -C "$target_repo" apply --check "$patch_file"
-        git -C "$target_repo" apply "$patch_file"
+        git -C "$target_repo" apply --ignore-space-change --check "$patch_file"
+        git -C "$target_repo" apply --ignore-space-change "$patch_file"
         echo "Applied: $(basename "$patch_file")"
     fi
 }
