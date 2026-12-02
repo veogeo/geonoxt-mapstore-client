@@ -10,3 +10,10 @@ GeoNode MapStore Client is a frontend application that interacts with the GeoNod
 
 - node >=22 (recommended 24)
 - npm >=10
+
+## GeoNoXT overlay
+
+GeoNoXT-specific MapStore code and framework patches live in `veogeo/` in this
+repository. The wheel workflow applies `veogeo/apply-overlay.sh` before linting,
+testing, and compiling. Keep the package baseline and pinned MapStore2 submodule
+clean; deployment and static-file configuration belongs in the GeoNode repo.

@@ -22,7 +22,7 @@ jobs:
       - name: Require cn-vg branch
         run: |
           if [[ "$GITHUB_REF_NAME" != "cn-vg" ]]; then
-            echo "This overlay build must run from cn-vg (got: $GITHUB_REF_NAME)." >&2
+            echo "This MapStore client build must run from cn-vg (got: $GITHUB_REF_NAME)." >&2
             exit 1
           fi
 

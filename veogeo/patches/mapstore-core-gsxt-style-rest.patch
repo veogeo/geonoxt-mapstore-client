@@ -1,81 +1,25 @@
---- a/web/client/epics/styleeditor.js
-+++ b/web/client/epics/styleeditor.js
-@@ -61,6 +61,7 @@
- import { updateStyleService } from '../api/StyleEditor';
- import { getDefaultUrl } from '../utils/URLUtils';
- import { resetLayerLegendFilter } from '../utils/FilterUtils';
-+import { getConfigProp } from '../utils/ConfigUtils';
- 
- /*
-  * Observable to get code of a style, it works only in edit status
-@@ -261,8 +262,16 @@
-             }
- 
-             const layerUrl = getDefaultUrl(layer.url).split(geoserverName);
--            const baseUrl = `${layerUrl[0]}${geoserverName}`;
-+            const directBaseUrl = `${layerUrl[0]}${geoserverName}`;
-             const lastStyleService = styleServiceSelector(state);
-+            const datasetId = layer?.extendedParams?.pk;
-+            const gatewayRoot = (getConfigProp('geoNodeSettings')?.geoserverStyleRestUrl || '').replace(/\/+$/, '');
-+            const datasetGatewayBaseUrl = datasetId && gatewayRoot
-+                ? `${gatewayRoot}/datasets/${encodeURIComponent(datasetId)}`
-+                : null;
-+            const baseUrl = datasetGatewayBaseUrl && !lastStyleService?.isStatic
-+                ? `${datasetGatewayBaseUrl}/`
-+                : directBaseUrl;
- 
-             return Rx.Observable.concat(
-                 Rx.Observable.of(
+diff --git a/web/client/api/StyleEditor.js b/web/client/api/StyleEditor.js
+index a71edb4a0..3aa2b5d6a 100644
 --- a/web/client/api/StyleEditor.js
 +++ b/web/client/api/StyleEditor.js
-@@ -145,9 +145,9 @@
+@@ -145,9 +145,9 @@ const API = {
              if (cache[serviceBaseUrl]) {
                  return new Promise(resolve => resolve(cache[serviceBaseUrl]));
              }
 -            const styleServiceCapabilitiesUrl = SLDService.getCapabilitiesUrl({
 -                url: serviceBaseUrl
 -            });
-+            const styleServiceCapabilitiesUrl = serviceBaseUrl.includes('/datasets/')
++            const styleServiceCapabilitiesUrl = styleService?.datasetScoped
 +                ? `${serviceBaseUrl.replace(/\/+$/, '')}/rest/sldservice/capabilities.json`
 +                : SLDService.getCapabilitiesUrl({ url: serviceBaseUrl });
              // request style service only if the styleService is not declared in cfg
              const servicePromise = styleService?.isStatic
                  ? new Promise(resolve => resolve(styleService))
---- a/web/client/api/geoserver/Styles.js
-+++ b/web/client/api/geoserver/Styles.js
-@@ -52,7 +52,8 @@
-             'Content-Type': getContentType(format, languageVersion)
-         }
-     };
--    const url = `${baseUrl}rest/${workspace && `workspaces/${workspace}/` || ''}styles${!isNameParam ? `/${encodeURIComponent(name)}` : '.json'}`;
-+    const collectionSuffix = format === 'sld' ? '' : '.json';
-+    const url = `${baseUrl}rest/${workspace && `workspaces/${workspace}/` || ''}styles${!isNameParam ? `/${encodeURIComponent(name)}` : collectionSuffix}`;
-     return {
-         options: opts,
-         url
---- a/web/client/api/geoserver/__tests__/Styles-test.js
-+++ b/web/client/api/geoserver/__tests__/Styles-test.js
-@@ -109,7 +109,7 @@
- 
-         mockAxios.onPost(/\/styles/).reply((config) => {
-             expect(config.headers['Content-Type']).toBe('application/vnd.ogc.se+xml');
--            expect(config.url).toBe('/geoserver/rest/styles.json');
-+            expect(config.url).toBe('/geoserver/rest/styles');
-             done();
-             return [ 200, {}];
-         });
-@@ -127,7 +127,7 @@
- 
-         mockAxios.onPost(/\/styles/).reply((config) => {
-             expect(config.headers['Content-Type']).toBe('application/vnd.ogc.sld+xml');
--            expect(config.url).toBe('/geoserver/rest/styles.json');
-+            expect(config.url).toBe('/geoserver/rest/styles');
-             done();
-             return [ 200, {}];
-         });
+diff --git a/web/client/api/__tests__/StyleEditor-test.js b/web/client/api/__tests__/StyleEditor-test.js
+index 01fa6623d..bf6091343 100644
 --- a/web/client/api/__tests__/StyleEditor-test.js
 +++ b/web/client/api/__tests__/StyleEditor-test.js
-@@ -1292,6 +1292,26 @@
+@@ -1292,6 +1292,26 @@ describe('StyleEditor API', () => {
                      done();
                  });
          });
@@ -102,3 +46,72 @@
          it('should use default classification methods if sldservice request fails', (done) => {
              mockAxios.onGet(/sldservice/).reply(404);
              const styleService = {
+diff --git a/web/client/api/geoserver/Styles.js b/web/client/api/geoserver/Styles.js
+index 3320b7e08..b6fb52721 100644
+--- a/web/client/api/geoserver/Styles.js
++++ b/web/client/api/geoserver/Styles.js
+@@ -52,7 +52,8 @@ const formatRequestData = ({options = {}, format, baseUrl, name, workspace, lang
+             'Content-Type': getContentType(format, languageVersion)
+         }
+     };
+-    const url = `${baseUrl}rest/${workspace && `workspaces/${workspace}/` || ''}styles${!isNameParam ? `/${encodeURIComponent(name)}` : '.json'}`;
++    const collectionSuffix = format === 'sld' ? '' : '.json';
++    const url = `${baseUrl}rest/${workspace && `workspaces/${workspace}/` || ''}styles${!isNameParam ? `/${encodeURIComponent(name)}` : collectionSuffix}`;
+     return {
+         options: opts,
+         url
+diff --git a/web/client/api/geoserver/__tests__/Styles-test.js b/web/client/api/geoserver/__tests__/Styles-test.js
+index d8438c15b..167fe8b0b 100644
+--- a/web/client/api/geoserver/__tests__/Styles-test.js
++++ b/web/client/api/geoserver/__tests__/Styles-test.js
+@@ -109,7 +109,7 @@ describe('Test styles rest API, Content Type of SLD', () => {
+ 
+         mockAxios.onPost(/\/styles/).reply((config) => {
+             expect(config.headers['Content-Type']).toBe('application/vnd.ogc.se+xml');
+-            expect(config.url).toBe('/geoserver/rest/styles.json');
++            expect(config.url).toBe('/geoserver/rest/styles');
+             done();
+             return [ 200, {}];
+         });
+@@ -127,7 +127,7 @@ describe('Test styles rest API, Content Type of SLD', () => {
+ 
+         mockAxios.onPost(/\/styles/).reply((config) => {
+             expect(config.headers['Content-Type']).toBe('application/vnd.ogc.sld+xml');
+-            expect(config.url).toBe('/geoserver/rest/styles.json');
++            expect(config.url).toBe('/geoserver/rest/styles');
+             done();
+             return [ 200, {}];
+         });
+diff --git a/web/client/epics/styleeditor.js b/web/client/epics/styleeditor.js
+index ce447fc32..b94f23d14 100644
+--- a/web/client/epics/styleeditor.js
++++ b/web/client/epics/styleeditor.js
+@@ -61,6 +61,7 @@ import { generateTemporaryStyleId, generateStyleId, STYLE_OWNER_NAME, getNamePar
+ import { updateStyleService } from '../api/StyleEditor';
+ import { getDefaultUrl } from '../utils/URLUtils';
+ import { resetLayerLegendFilter } from '../utils/FilterUtils';
++import { getConfigProp } from '../utils/ConfigUtils';
+ 
+ /*
+  * Observable to get code of a style, it works only in edit status
+@@ -261,8 +262,19 @@ export const toggleStyleEditorEpic = (action$, store) =>
+             }
+ 
+             const layerUrl = getDefaultUrl(layer.url).split(geoserverName);
+-            const baseUrl = `${layerUrl[0]}${geoserverName}`;
++            const directBaseUrl = `${layerUrl[0]}${geoserverName}`;
+             const lastStyleService = styleServiceSelector(state);
++            const datasetId = layer?.extendedParams?.pk;
++            const gatewayRoot = (getConfigProp('geoNodeSettings')?.geoserverStyleRestUrl || '').replace(/\/+$/, '');
++            const datasetGatewayBaseUrl = datasetId && gatewayRoot
++                ? `${gatewayRoot}/datasets/${encodeURIComponent(datasetId)}`
++                : null;
++            const isDatasetScopedStyleService = lastStyleService?.datasetScoped
++                && String(lastStyleService.datasetId) === String(datasetId)
++                && (lastStyleService.baseUrl || '').replace(/\/+$/, '') === datasetGatewayBaseUrl;
++            const baseUrl = isDatasetScopedStyleService
++                ? `${datasetGatewayBaseUrl}/`
++                : directBaseUrl;
+ 
+             return Rx.Observable.concat(
+                 Rx.Observable.of(

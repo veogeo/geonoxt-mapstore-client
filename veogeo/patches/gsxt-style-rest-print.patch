@@ -1,5 +1,5 @@
 diff --git a/geonode_mapstore_client/client/js/epics/index.js b/geonode_mapstore_client/client/js/epics/index.js
-index aadc49a2f..56c3f0776 100644
+index aadc49a2f..688c542f2 100644
 --- a/geonode_mapstore_client/client/js/epics/index.js
 +++ b/geonode_mapstore_client/client/js/epics/index.js
 @@ -11,8 +11,9 @@
@@ -22,7 +22,7 @@ index aadc49a2f..56c3f0776 100644
              const state = getState() || {};
              const layer = getSelectedLayer(state);
              const permissions = layer?.perms || [];
-@@ -56,12 +57,35 @@ export const gnCheckSelectedDatasetPermissions = (action$, { getState } = {}) =>
+@@ -56,12 +57,36 @@ export const gnCheckSelectedDatasetPermissions = (action$, { getState } = {}) =>
                  ? resourcePerms.includes("change_resourcebase")
                  : permissions.includes("change_dataset_style");
              const canEdit = permissions.includes("change_dataset_data");
@@ -43,7 +43,8 @@ index aadc49a2f..56c3f0776 100644
 +                ? initStyleService({
 +                    ...currentStyleService,
 +                    baseUrl: gatewayBaseUrl,
-+                    isStatic: false,
++                    isStatic: true,
++                    formats: currentStyleService.formats?.length ? currentStyleService.formats : ['sld'],
 +                    datasetScoped: true,
 +                    datasetId: String(datasetId)
 +                }, action.config)
@@ -60,10 +61,32 @@ index aadc49a2f..56c3f0776 100644
                  : Rx.Observable.of(
                      setPermission({canEdit: false}),
 diff --git a/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html b/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
-index 91d878375..e509c83a0 100644
+index 91d878375..be2bdb411 100644
 --- a/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
 +++ b/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
-@@ -171,7 +171,7 @@
+@@ -135,6 +135,10 @@
+         let siteUrl = '{{ SITEURL }}' || '';
+         let siteName = '{{ SITE_NAME }}' || 'Geonode';
+         let geoServerPublicLocation = '{{ GEOSERVER_PUBLIC_LOCATION }}' || '';
++        const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
++        const geoserverOgcUrlPattern = geoServerPublicLocation
++            ? `^${escapeRegExp(geoServerPublicLocation.replace(/\/+$/, ''))}/(?:[^/?#]+/)*(?:ows|wms|wfs|wcs|wps)/?(?:[?#].*)?$`
++            : null;
+         let isMobile = '{{ request.user_agent.is_mobile }}' === 'True' ? true : false;
+         let useCORS = geoNodeSettings.USE_CORS || [];
+         let checkSessionInterval = geoNodeSettings.CHECK_SESSION_INTERVAL || 15 * 60 * 1000; // 15 minutes
+@@ -166,12 +170,18 @@
+             pluginsConfigPatchRules: [...searchServicesPatchRules, ...pluginsConfigPatchRules],
+             apikey: '{%if user_apikey %}{{user_apikey}}{% else %}{% endif %}',
+             localConfig: {
++                // Keep a local Bearer rule for non-Axios OGC requests. WFS-T
++                // uses MapStore Axios and receives the OIDC token in its interceptor.
++                requestsConfigurationRules: geoserverOgcUrlPattern ? [{
++                    urlPattern: geoserverOgcUrlPattern,
++                    headers: { Authorization: 'Bearer ${securityToken}' }
++                }] : [],
+                 proxyUrl: {
+                     url: '{{UPDATED_PROXY_URL|safe }}',
                      useCORS: useCORS
                  },
                  extensionsFolder: extensionsFolder,
@@ -72,7 +95,7 @@ index 91d878375..e509c83a0 100644
                  mapboxAccessToken: '{{ MAPBOX_ACCESS_TOKEN }}',
                  geoNodeApi: {
                      endpointV1: siteUrl + 'api',
-@@ -211,6 +211,7 @@
+@@ -211,6 +221,7 @@
                      createLayer: createLayer,
                      geonodeUrl: siteUrl,
                      geoserverUrl: geoServerPublicLocation,
