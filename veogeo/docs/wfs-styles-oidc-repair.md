@@ -1,6 +1,6 @@
 # Reparación de WFS-T, estilos y OIDC
 
-**Estado al 1 de diciembre de 2026:** cambios locales preparados; WFS-T y estilos siguen pendientes de verificación en el servicio desplegado.
+**Estado al 1 de diciembre de 2026:** los cambios MapStore están publicados en `cn-vg` (commit `9908ba5fd`). Cloud SQL ya tiene `max_connections=35` y está `RUNNABLE`; WFS-T y estilos siguen pendientes de verificación funcional en el servicio desplegado.
 
 Este documento conserva las correcciones de alcance que indicó el usuario y la evidencia usada para esta reparación. No se debe marcar el incidente como resuelto por generar o publicar un wheel.
 
@@ -34,7 +34,7 @@ El editor falló al cargar `GET /api/v2/datasets`. Los registros de Cloud Run pa
 
 El patch `patches/gsxt-style-rest-print.patch` conserva la autorización adecuada al contexto: `change_resourcebase` para editar estilos desde un mapa y `change_dataset_style` para un dataset. También restaura los imports de `getResourcePerms`, `getViewedResourceType` y `ResourceTypes` que esa comprobación necesita; sin ellos, la rama restaurada no era ejecutable. La ruta REST utiliza `/gsxt` y recibe el Bearer OIDC por el interceptor.
 
-El cambio MapStore no elimina el 503. El usuario indicó que prefiere intentar primero aumentar solo el límite de conexiones. El workspace GeoNode ahora prepara `sql_max_connections=35` en `deployments/cloud-run/`, desde el valor predeterminado actual de 25, sin subir el tier. No se aplicó todavía: modificar el flag reinicia PostgreSQL y requiere coordinar una ventana breve. Cada conexión inactiva consume aproximadamente 2–3 MB, y las consultas activas pueden consumir memoria adicional; tras aplicar se debe vigilar memoria y conexiones abiertas. Hasta ver `GET /api/v2/datasets` exitoso, el editor no puede validarse.
+El cambio MapStore no elimina por sí mismo el 503. El usuario prefirió aumentar solo el límite de conexiones. El workspace GeoNode establece `sql_max_connections=35`; Cloud SQL ya aplicó la bandera, reinició y volvió a `RUNNABLE`, conservando el tier `db-f1-micro`. La consulta de verificación confirmó `max_connections=35`. Cada conexión inactiva consume aproximadamente 2–3 MB, y las consultas activas pueden consumir memoria adicional; vigilar memoria y conexiones abiertas. Falta confirmar que `GET /api/v2/datasets` y `/api/v2/reqrules` respondan tras el cambio; hasta entonces el editor no puede validarse.
 
 ## CI de autenticación
 
@@ -69,7 +69,7 @@ No se debe confundir autenticación con permisos: aceptar el JWT no concede por 
 1. Publicar un build que incluya esta regla local y las correcciones del token.
 2. En Firefox, confirmar que el POST `/wfs` incluye `Authorization: Bearer ...`; que el preflight permite `authorization`; y que GeoServer devuelve un resultado WFS-T de éxito, no un `ows:ExceptionReport` bajo HTTP 200.
 3. Leer otra vez el registro y comprobar el nuevo valor persistido.
-4. Resolver el agotamiento de conexiones y confirmar que `/api/v2/datasets` deja de devolver 503.
+4. Confirmar que `/api/v2/datasets` y `/api/v2/reqrules` responden tras elevar `max_connections` a 35 y vigilar memoria/conexiones.
 5. Abrir el editor, guardar un estilo existente y uno nuevo, recargar ambos y comprobar persistencia.
 
-Hasta completar esos pasos, el arreglo está preparado en código, pero el incidente de producción continúa abierto.
+Hasta completar esos pasos, el código está publicado y el límite de conexiones está aplicado, pero WFS-T y estilos siguen sin validación funcional y el incidente permanece abierto.
