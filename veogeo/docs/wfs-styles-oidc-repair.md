@@ -1,6 +1,6 @@
 # Reparación de WFS-T, estilos y OIDC
 
-**Estado al 2 de diciembre de 2026:** el Actions run 46945421814 publicó el commit `85dbbf4e7b15803189ab30e62f0f64ab306d9b18`, servido por WhiteNoise en la revisión Cloud Run `geonoxt-dev-geonode-00023-pct`. El usuario confirmó una transacción WFS-T autenticada con `Authorization: Bearer`, QName `geonode:prueba_ex_1` y `totalUpdated=1`. Los estilos siguen pendientes: este nuevo cambio es solo del overlay de MapStore; WFS y su parche quedan intactos.
+**Estado al 2 de diciembre de 2026:** el Actions run 46959500694 publicó el commit `3ff5407c5b4c02fdb6be51fa01434fda856ce4dc`, desplegado en Cloud Run como revisión `geonoxt-dev-geonode-00025-vhk`. WFS-T ya había sido confirmado con `Authorization: Bearer`, QName `geonode:prueba_ex_1` y `totalUpdated=1`; el cambio de estilos está solo en el overlay de MapStore y no modifica WFS. Las capturas posteriores confirman que el editor de estilos sigue fallando.
 
 ## Repositorios y ubicación del código
 
@@ -29,6 +29,14 @@ La segunda omisión estaba después del descubrimiento: MapStore construye un nu
 
 Se conserva el comportamiento de la versión original de MapStore: sus reglas de edición para estilos integrados permanecen intactas; los estilos que sí son editables deben poder abrirse, guardarse y persistir, y la creación debe ofrecer todos los formatos que anuncie el manifiesto del servidor. La disponibilidad de plantillas CSS depende de que GeoServer anuncie la extensión correspondiente. La edición y creación siguen respetando change_dataset_style y el alcance del dataset.
 
+### Diferencia comprobada entre Stable y GeoNoXT
+
+En Stable, al abrir el editor, el navegador solicita `rest/about/version`, `rest/about/manifest`, `rest/fonts`, `rest/sldservice/capabilities.json`, `rest/layers/<QName>.json` y `rest/workspaces/<workspace>/styles/<style>.json`. En GeoNoXT esas lecturas deben pasar por `/gsxt/datasets/<id>/rest/...` con Bearer; solo cambian la URL del gateway y el tipo de token, no se elimina la cadena de descubrimiento del editor.
+
+En la captura de GeoNoXT del 2 de diciembre a las 3:04 p. m. no aparecen solicitudes a SLDService; los registros de Cloud Run del intervalo de la prueba tampoco muestran llamadas a `/gsxt/datasets/...`. El editor termina en `StyleEditor error`. La causa en el overlay era escuchar la selección del nodo de MapStore (`SELECT_NODE`) y el inicio del servicio, pero no la selección de capa que usa la vista de recurso de GeoNode (`SET_SELECTED_LAYER`). Así, la vista del catálogo podía dejar el servicio sin inicializar y el editor no llegaba a descubrir formatos ni a cargar la capa/estilo.
+
+El parche corregido escucha `SET_SELECTED_LAYER`, toma la capa del evento y empieza la inicialización dataset-scoped por `/gsxt` en ese punto. Emite la inicialización antes de sincronizar la selección y no vuelve a emitir `SET_SELECTED_LAYER` al recibir esa misma acción, para evitar un ciclo. El cambio vive en `veogeo/patches/gsxt-style-rest-print.patch`; no edita el submódulo MapStore2 ni los parches WFS-T.
+
 ## OIDC actual y futuro cambio de proveedor
 
 Hoy el proveedor OIDC es GeoNode. La configuración publicada por GeoNode define discovery, URLs, cliente, callback, scopes y audience. El cliente usa esa configuración para PKCE, cuenta y renovación. No se implementa un validador genérico ni se migra a Keycloak en esta corrección.
@@ -48,6 +56,6 @@ Después del próximo build y despliegue, con una sesión autenticada:
 1. Confirmar que el catálogo carga el commit nuevo desde static/mapstore/version.txt.
 2. Confirmar que POST /wfs lleva Authorization: Bearer, que el preflight permite authorization y que el XML usa el QName exacto de GetCapabilities.
 3. Guardar un cambio reversible, comprobar respuesta WFS-T exitosa y releer el valor.
-4. Listar estilos, editar y guardar uno, crear otro mediante /gsxt, recargar y confirmar persistencia.
+4. Confirmar en Network las lecturas de formato y capacidades bajo `/gsxt/datasets/<id>/rest/` con Bearer; luego listar estilos, editar y guardar uno, crear otro mediante `/gsxt`, recargar y confirmar persistencia.
 
 Un HTTP 200 cuyo cuerpo es ows:ExceptionReport no es una transacción WFS exitosa. Hasta confirmar los cuatro pasos en el servicio desplegado, el incidente sigue abierto.

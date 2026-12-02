@@ -1,8 +1,8 @@
 diff --git a/geonode_mapstore_client/client/js/epics/index.js b/geonode_mapstore_client/client/js/epics/index.js
-index aadc49a2f..688c542f2 100644
+index aadc49a2f4f9b18b6bf3bec6e1a8f28f324c63e6..763273d9bda460f917e6803ee5c20f99288d2322 100644
 --- a/geonode_mapstore_client/client/js/epics/index.js
 +++ b/geonode_mapstore_client/client/js/epics/index.js
-@@ -11,8 +11,9 @@
+@@ -11,14 +11,15 @@
   */
  import Rx from "rxjs";
  
@@ -13,16 +13,32 @@ index aadc49a2f..688c542f2 100644
  import { getConfigProp } from "@mapstore/framework/utils/ConfigUtils";
  import { getDatasetsByPk, getDatasetByPk } from '@js/api/geonode/v2';
  import { MAP_CONFIG_LOADED } from '@mapstore/framework/actions/config';
-@@ -44,7 +45,7 @@ export const gnCheckSelectedDatasetPermissions = (action$, { getState } = {}) =>
-     action$.ofType(SELECT_NODE, INIT_STYLE_SERVICE)
+ import { setPermission } from '@mapstore/framework/actions/featuregrid';
+ import { SELECT_NODE, updateNode, ADD_LAYER } from '@mapstore/framework/actions/layers';
+-import { setSelectedDatasetPermissions, setSelectedLayer, updateLayerDataset, setLayerDataset } from '@js/actions/gnresource';
++import { SET_SELECTED_LAYER, setSelectedDatasetPermissions, setSelectedLayer, updateLayerDataset, setLayerDataset } from '@js/actions/gnresource';
+ import { updateMapLayoutEpic as msUpdateMapLayoutEpic } from '@mapstore/framework/epics/maplayout';
+ import isEmpty from 'lodash/isEmpty';
+ import uniq from 'lodash/uniq';
+@@ -41,12 +42,14 @@ import { ResourceTypes } from '@mapstore/framework/utils/GeoNodeUtils';
+  * Handles checking and for permissions of a layer when its selected
+  */
+ export const gnCheckSelectedDatasetPermissions = (action$, { getState } = {}) =>
+-    action$.ofType(SELECT_NODE, INIT_STYLE_SERVICE)
++    action$.ofType(SELECT_NODE, INIT_STYLE_SERVICE, SET_SELECTED_LAYER)
          .filter(({ nodeType }) => nodeType && nodeType === "layer" && !getConfigProp("disableCheckEditPermissions")
          || !nodeType && !getConfigProp("disableCheckEditPermissions"))
 -        .switchMap(() => {
 +        .switchMap((action) => {
              const state = getState() || {};
-             const layer = getSelectedLayer(state);
+-            const layer = getSelectedLayer(state);
++            const layer = action.type === SET_SELECTED_LAYER
++                ? action.layer
++                : getSelectedLayer(state) || state?.gnresource?.selectedLayer;
              const permissions = layer?.perms || [];
-@@ -56,12 +57,36 @@ export const gnCheckSelectedDatasetPermissions = (action$, { getState } = {}) =>
+             const resourceType = getViewedResourceType(state);
+             const resourcePerms = getResourcePerms(state);
+@@ -56,17 +59,41 @@ export const gnCheckSelectedDatasetPermissions = (action$, { getState } = {}) =>
                  ? resourcePerms.includes("change_resourcebase")
                  : permissions.includes("change_dataset_style");
              const canEdit = permissions.includes("change_dataset_data");
@@ -55,13 +71,19 @@ index aadc49a2f..688c542f2 100644
                      setEditPermissionStyleEditor(canEditStyles),
                      setSelectedDatasetPermissions(permissions),
 -                    setSelectedLayer(layer)
-+                    setSelectedLayer(layer),
-+                    ...(gatewayInit ? [gatewayInit] : [])
++                    ...(gatewayInit ? [gatewayInit] : []),
++                    ...(action.type === SET_SELECTED_LAYER ? [] : [setSelectedLayer(layer)])
                  )
                  : Rx.Observable.of(
                      setPermission({canEdit: false}),
+                     setEditPermissionStyleEditor(false),
+                     setSelectedDatasetPermissions([]),
+-                    setSelectedLayer(null)
++                    ...(action.type === SET_SELECTED_LAYER ? [] : [setSelectedLayer(null)])
+                 );
+         });
 diff --git a/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html b/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
-index 91d878375..be2bdb411 100644
+index 91d8783755f5508d005bbeb92f2fcf63198a75c6..be2bdb411754c99c7e84402c8e1a863b3386e49d 100644
 --- a/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
 +++ b/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
 @@ -135,6 +135,10 @@
