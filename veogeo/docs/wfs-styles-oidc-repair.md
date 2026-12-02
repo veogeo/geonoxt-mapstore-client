@@ -1,6 +1,6 @@
 # Reparación de WFS-T, estilos y OIDC
 
-**Estado al 2 de diciembre de 2026:** el wheel del Actions run 46811377613 se publicó y la revisión GeoNode 00021-6kt sirvió el bundle ef0faf20374deca0ee13dd1a7aa820136d64d2b6. El overlay local contiene correcciones para las regresiones observadas. Todavía requiere un nuevo build y verificación funcional autenticada; publicar el wheel anterior no cierra el incidente.
+**Estado al 2 de diciembre de 2026:** el Actions run 46945421814 publicó el commit `85dbbf4e7b15803189ab30e62f0f64ab306d9b18`, servido por WhiteNoise en la revisión Cloud Run `geonoxt-dev-geonode-00023-pct`. El usuario confirmó una transacción WFS-T autenticada con `Authorization: Bearer`, QName `geonode:prueba_ex_1` y `totalUpdated=1`. Los estilos siguen pendientes: este nuevo cambio es solo del overlay de MapStore; WFS y su parche quedan intactos.
 
 ## Repositorios y ubicación del código
 
@@ -23,9 +23,11 @@ WFS-T usa Axios de MapStore. El interceptor OIDC instala el token actual en llam
 
 Las llamadas de edición y creación permanecen bajo /gsxt/datasets/<id>/rest/.... El gateway valida el Bearer y los permisos del dataset antes de reenviar a GeoServer.
 
-La regresión del editor trataba el gateway como un servicio GeoServer dinámico. MapStore pedía rest/about/version, rest/about/manifest y rest/fonts, rutas que el gateway no expone. El servicio se inicializaba sin configuración válida y el editor fallaba. La corrección marca el servicio de dataset como configuración declarada, conserva su baseUrl y su ámbito, y consulta solo rest/sldservice/capabilities.json, endpoint permitido por el gateway.
+El MapStore original descubre dinámicamente los formatos compatibles consultando rest/about/version, rest/about/manifest y rest/fonts, además de rest/sldservice/capabilities.json. El gateway GSXT actual permite esas lecturas bajo /gsxt/datasets/<id>/rest/ y mantiene las escrituras de estilos dentro de ese mismo ámbito, con Bearer y permisos del dataset. El overlay debe dejar el servicio dinámico (isStatic=false); fijarlo como estático y declarar formats=['sld'] eliminaba el descubrimiento y dejaba solo Base SLD.
 
-La edición sigue respetando change_dataset_style y los permisos del mapa. Debe verificarse que se listan estilos, se edita y guarda uno existente, se crea uno nuevo y ambos persisten después de recargar la página.
+La segunda omisión estaba después del descubrimiento: MapStore construye un nuevo objeto de servicio y no conserva campos específicos del overlay. Al perder datasetScoped y datasetId, el siguiente flujo de edición podía volver a la URL directa de GeoServer. El overlay ahora conserva esos dos campos en el servicio actualizado, de modo que las capacidades, lecturas y escrituras siguientes siguen bajo /gsxt/datasets/<id>/rest/.
+
+Se conserva el comportamiento de la versión original de MapStore: sus reglas de edición para estilos integrados permanecen intactas; los estilos que sí son editables deben poder abrirse, guardarse y persistir, y la creación debe ofrecer todos los formatos que anuncie el manifiesto del servidor. La disponibilidad de plantillas CSS depende de que GeoServer anuncie la extensión correspondiente. La edición y creación siguen respetando change_dataset_style y el alcance del dataset.
 
 ## OIDC actual y futuro cambio de proveedor
 
@@ -37,7 +39,7 @@ Si después se cambia a Keycloak u otro proveedor, revisar toda la cadena: confi
 
 Los bundles y mapstore/version.txt se construyen dentro de la imagen y WhiteNoise los sirve. STATIC_ROOT no debe montarse en GCSFuse. GCSFuse se reserva para uploads/media y Assets de usuarios. La configuración de infraestructura se mantiene en `/Users/nijisaeba/PycharmProjects/geonoxt/veogeo/deployment/taskferry/cloudrun`; su README registra `STATIC_ROOT` dentro de la imagen y WhiteNoise en runtime.
 
-El límite de conexiones de Cloud SQL se documenta en la guía operativa del repositorio GeoNode (`veogeo/deployment/taskferry/cloudrun/README.md`). La revisión geonoxt-dev-geonode-00021-6kt sirvió el bundle ef0faf20374deca0ee13dd1a7aa820136d64d2b6 por WhiteNoise.
+El límite de conexiones de Cloud SQL se documenta en la guía operativa del repositorio GeoNode (`veogeo/deployment/taskferry/cloudrun/README.md`). La revisión geonoxt-dev-geonode-00023-pct sirvió el bundle publicado por WhiteNoise; confirmar el SHA del bundle al cerrar el siguiente build.
 
 ## Verificación para cerrar el incidente
 

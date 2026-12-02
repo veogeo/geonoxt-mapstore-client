@@ -15,6 +15,15 @@ index a71edb4a0..3aa2b5d6a 100644
              // request style service only if the styleService is not declared in cfg
              const servicePromise = styleService?.isStatic
                  ? new Promise(resolve => resolve(styleService))
+@@ -166,4 +166,8 @@ const API = {
+                 .then(([updatedStyleService, serviceCapabilities]) => {
+                     const newStyleService = {
+                         ...updatedStyleService,
++                        ...(styleService?.datasetScoped && {
++                            datasetScoped: true,
++                            datasetId: styleService.datasetId
++                        }),
+                         classificationMethods: serviceCapabilities
 diff --git a/web/client/api/__tests__/StyleEditor-test.js b/web/client/api/__tests__/StyleEditor-test.js
 index 01fa6623d..bf6091343 100644
 --- a/web/client/api/__tests__/StyleEditor-test.js

@@ -43,8 +43,8 @@ index aadc49a2f..688c542f2 100644
 +                ? initStyleService({
 +                    ...currentStyleService,
 +                    baseUrl: gatewayBaseUrl,
-+                    isStatic: true,
-+                    formats: currentStyleService.formats?.length ? currentStyleService.formats : ['sld'],
++                    // Discover installed formats through the dataset-scoped GSXT read-only REST routes.
++                    isStatic: false,
 +                    datasetScoped: true,
 +                    datasetId: String(datasetId)
 +                }, action.config)
