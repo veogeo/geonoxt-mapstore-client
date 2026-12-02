@@ -2,7 +2,7 @@ diff --git a/geonode_mapstore_client/client/js/epics/index.js b/geonode_mapstore
 index aadc49a2f..56c3f0776 100644
 --- a/geonode_mapstore_client/client/js/epics/index.js
 +++ b/geonode_mapstore_client/client/js/epics/index.js
-@@ -11,8 +11,11 @@
+@@ -11,8 +11,9 @@
   */
  import Rx from "rxjs";
  
@@ -10,8 +10,6 @@ index aadc49a2f..56c3f0776 100644
 +import { setEditPermissionStyleEditor, INIT_STYLE_SERVICE, initStyleService } from "@mapstore/framework/actions/styleeditor";
  import { getSelectedLayer, layersSelector } from "@mapstore/framework/selectors/layers";
 +import { styleServiceSelector } from "@mapstore/framework/selectors/styleeditor";
-+import { getResourcePerms, getViewedResourceType } from "@js/selectors/resource";
-+import { ResourceTypes } from '@mapstore/framework/utils/GeoNodeUtils';
  import { getConfigProp } from "@mapstore/framework/utils/ConfigUtils";
  import { getDatasetsByPk, getDatasetByPk } from '@js/api/geonode/v2';
  import { MAP_CONFIG_LOADED } from '@mapstore/framework/actions/config';

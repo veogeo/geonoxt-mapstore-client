@@ -8,7 +8,7 @@ diff --git a/geonode_mapstore_client/client/js/api/geonode/v2/constants.js b/geo
 index fcb36c040..bcff57f4c 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v2/constants.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v2/constants.js
-@@ -6,0 +7 @@ import axios from '@mapstore/framework/libs/ajax';
+@@ -8,0 +9 @@ import axios from '@mapstore/framework/libs/ajax';
 +import { getOidcAccessToken } from '@js/noxt/oidc/OidcTokenUtils';
 @@ -40 +40,2 @@ let endpoints = {
 -    'userinfo': '/api/v2/userinfo/'

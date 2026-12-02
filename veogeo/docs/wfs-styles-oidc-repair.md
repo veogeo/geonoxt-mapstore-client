@@ -32,15 +32,21 @@ La corrección de namespace existente en `patches/mapstore-wfst-namespace-fallba
 
 El editor falló al cargar `GET /api/v2/datasets`. Los registros de Cloud Run para esa misma hora muestran HTTP 503 del servicio y agotamiento de conexiones PostgreSQL. Cloud SQL está en `db-f1-micro`. Esto explica el error `StyleEditor error` y no se corrige cambiando permisos del cliente.
 
-El patch `patches/gsxt-style-rest-print.patch` conserva la autorización adecuada al contexto: `change_resourcebase` para editar estilos desde un mapa y `change_dataset_style` para un dataset. También restaura los imports de `getResourcePerms`, `getViewedResourceType` y `ResourceTypes` que esa comprobación necesita; sin ellos, la rama restaurada no era ejecutable. La ruta REST utiliza `/gsxt` y recibe el Bearer OIDC por el interceptor.
+El patch `patches/gsxt-style-rest-print.patch` conserva la autorización adecuada al contexto: `change_resourcebase` para editar estilos desde un mapa y `change_dataset_style` para un dataset. Reutiliza los imports de `getResourcePerms`, `getViewedResourceType` y `ResourceTypes` que ya existen en la rama base; no debe volver a declararlos porque ESLint rechaza los bindings duplicados. La ruta REST utiliza `/gsxt` y recibe el Bearer OIDC por el interceptor.
 
 El cambio MapStore no elimina por sí mismo el 503. El usuario prefirió aumentar solo el límite de conexiones. El workspace GeoNode establece `sql_max_connections=35`; Cloud SQL ya aplicó la bandera, reinició y volvió a `RUNNABLE`, conservando el tier `db-f1-micro`. La consulta de verificación confirmó `max_connections=35`. Cada conexión inactiva consume aproximadamente 2–3 MB, y las consultas activas pueden consumir memoria adicional; vigilar memoria y conexiones abiertas. Falta confirmar que `GET /api/v2/datasets` y `/api/v2/reqrules` respondan tras el cambio; hasta entonces el editor no puede validarse.
+
+## Lint del overlay
+
+El workflow ejecuta `veogeo/apply-overlay.sh` antes de `npm run lint:ci`. El primer hunk del parche OIDC insertaba `getOidcAccessToken` dentro del comentario de copyright por una posición de línea incorrecta; se movió para que quede junto a los imports. El parche de estilos también repetía en `epics/index.js` los imports de permisos y tipo de recurso que ya están en la rama base. Se corrigieron ambos archivos bajo `veogeo/patches/`.
+
+Validación: el overlay completo se aplicó en un checkout temporal y `npm run lint:ci` terminó con código 0 usando Node 24.21.0. Esto verifica lint; no confirma todavía la escritura WFS-T ni la persistencia de estilos en el servicio.
 
 ## CI de autenticación
 
 El usuario compartió cuatro fallos donde las pruebas esperaban `Authorization` y recibían `undefined`. Los fixtures no especificaban `geoserver_public_location`, aunque el código consulta esa URL global cuando falta en el usuario OIDC. Cada fixture de esas pruebas ahora declara explícitamente `http://localhost/geoserver`; así el runner no depende de configuración global de otro test. La aserción de `/api/v2/datasets` también refleja el requisito actual: debe llevar el mismo Bearer, mientras una URL externa no.
 
-Las pruebas no se ejecutaron en esta reparación; esos cambios no se presentan como validados por CI.
+Las pruebas unitarias no se ejecutaron en esta reparación. El resultado de lint anterior no se presenta como validación funcional de OIDC.
 
 ## Historial de comportamiento útil
 
