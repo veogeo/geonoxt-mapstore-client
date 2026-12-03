@@ -35,7 +35,7 @@ En Stable, al abrir el editor, el navegador solicita `rest/about/version`, `rest
 
 En la captura de GeoNoXT del 2 de diciembre a las 3:04 p. m. no aparecen solicitudes a SLDService; los registros de Cloud Run del intervalo de la prueba tampoco muestran llamadas a `/gsxt/datasets/...`. El editor termina en `StyleEditor error`. La causa en el overlay era escuchar la selección del nodo de MapStore (`SELECT_NODE`) y el inicio del servicio, pero no la selección de capa que usa la vista de recurso de GeoNode (`SET_SELECTED_LAYER`). Así, la vista del catálogo podía dejar el servicio sin inicializar y el editor no llegaba a descubrir formatos ni a cargar la capa/estilo.
 
-El parche corregido escucha `SET_SELECTED_LAYER`, toma la capa del evento y empieza la inicialización dataset-scoped por `/gsxt` en ese punto. Emite la inicialización antes de sincronizar la selección y no vuelve a emitir `SET_SELECTED_LAYER` al recibir esa misma acción, para evitar un ciclo. El cambio vive en `veogeo/patches/gsxt-style-rest-print.patch`; no edita el submódulo MapStore2 ni los parches WFS-T.
+El parche de selección escucha `SET_SELECTED_LAYER` para actualizar permisos y toma la capa del evento. En el build `6c50c6768`, esta comprobación también emitía `INIT_STYLE_SERVICE`, volver a abrir un dataset podía encadenar esa acción con `SET_SELECTED_LAYER` y bloquear el visor aunque la API devolviera 200. El chequeo de permisos conserva la selección y los permisos de edición. El servicio de estilos se inicializa al abrir el editor mediante `mapstore-core-gsxt-style-rest.patch` y usa la ruta del dataset en GSXT.
 
 El build `46973296762` todavía conservaba otra salida temprana al abrir el editor. El dataset 5 anuncia WMS en `/ows` y WFS en `/wfs`. La detección original de GeoServer requiere un segmento como `/geoserver/` o `/gs/`. Con `/ows` terminaba en la lista WMS de solo lectura, incluso si la selección del catálogo ya había preparado GSXT.
 
@@ -48,6 +48,15 @@ La revisión de GeoServer Cloud `geonoxt-dev-geoserver-sld-activebase` lleva la 
 ## OIDC actual y futuro cambio de proveedor
 
 Hoy el proveedor OIDC es GeoNode. La configuración publicada por GeoNode define discovery, URLs, cliente, callback, scopes y audience. El cliente usa esa configuración para PKCE, cuenta y renovación. No se implementa un validador genérico ni se migra a Keycloak en esta corrección.
+
+Si la navegación vuelve a un callback OIDC cuyo estado ya no coincide, MapStore descarta los parámetros del retorno, conserva el resto de la URL y reanuda con el token vigente o un flujo nuevo. Solo intercambia un código si corresponde a la solicitud PKCE guardada en la pestaña. Las solicitudes concurrentes comparten el intercambio de ese retorno.
+
+El inicio de sesión interactivo es opcional. GeoNode publica `require_login`
+desde `NOXT_MAPSTORE_OIDC_REQUIRE_LOGIN` y `has_session` desde su sesión web.
+Sin la variable, los visitantes consultan los recursos públicos con lecturas
+anónimas. Los usuarios con sesión conservan el flujo silencioso y las
+operaciones de escritura OIDC siguen exigiendo un Bearer válido. Con la
+variable en `true`, MapStore solicita autenticación para entrar al catálogo.
 
 Si después se cambia a Keycloak u otro proveedor, revisar toda la cadena: configuración y discovery publicados por GeoNode; inicio PKCE, callback y renovación de MapStore; recuperación de cuenta; token enviado a GeoNode API, /gsxt y GeoServer OGC; validación de issuer, audience y claves en cada backend; CORS/preflight de Authorization; asignación de identidad a permisos GeoNode; URLs y secretos de despliegue. Cada proveedor conserva sus propias URLs y configuración estándar. Un token válido autentica; no concede permisos sobre el recurso.
 

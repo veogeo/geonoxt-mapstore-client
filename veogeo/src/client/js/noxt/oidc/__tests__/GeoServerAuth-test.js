@@ -117,6 +117,29 @@ describe('OIDC request authentication', () => {
         expect(request.headers.Authorization).toBe(`Bearer ${recoveredToken}`);
     });
 
+    it('allows anonymous catalogue reads without relaxing WFS-T writes', async() => {
+        const config = { enabled: true, geoserver_public_location: 'http://localhost/geoserver' };
+        const recover = (request) => applyGeoServerBearerAuthorization(
+            request,
+            { getState: () => ({ security: { user: { oidc_config: config } } }) },
+            'http://localhost/catalogue/',
+            () => Promise.resolve(null),
+            () => Promise.resolve(null)
+        );
+
+        const request = await recover({
+            url: '/api/v2/datasets',
+            headers: { Authorization: 'Bearer ${securityToken}', Accept: 'application/json' }
+        });
+        expect(request.headers).toEqual({ Accept: 'application/json' });
+        const writeError = await recover({ url: '/geoserver/wfs', method: 'post' }).catch((error) => error);
+        expect(writeError).toBeA(Error);
+
+        config.require_login = true;
+        const readError = await recover({ url: '/api/v2/datasets' }).catch((error) => error);
+        expect(readError).toBeA(Error);
+    });
+
     it('uses and publishes a refreshed OIDC token before sending the request', async() => {
         const currentToken = makeAccessToken(Math.floor(Date.now() / 1000) + 30);
         const refreshedToken = makeAccessToken(Math.floor(Date.now() / 1000) + 3600);

@@ -116,7 +116,7 @@ const postTokenRequest = async(discovery, parameters) => {
     return payload;
 };
 
-const beginAuthorization = async(config, discovery, storageKey, { silent = true } = {}) => {
+const redirectToAuthorizationProvider = async(config, discovery, storageKey, { silent = true } = {}) => {
     const state = randomValue();
     const verifier = randomValue(48);
     const challenge = encodeBase64Url(await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
@@ -147,25 +147,71 @@ const beginAuthorization = async(config, discovery, storageKey, { silent = true 
     return new Promise(() => {});
 };
 
-const finishAuthorization = async(config, discovery, storageKey) => {
-    const url = new URL(window.location.href);
+let authorizationRedirect;
+
+const beginAuthorization = (config, discovery, storageKey, options) => {
+    if (!authorizationRedirect) {
+        authorizationRedirect = redirectToAuthorizationProvider(config, discovery, storageKey, options)
+            .catch((error) => {
+                authorizationRedirect = undefined;
+                throw error;
+            });
+    }
+    return authorizationRedirect;
+};
+
+const withoutAuthorizationParams = (url) => {
+    const clean = new URL(url);
+    ['code', 'state', 'error', 'error_description', 'error_uri', 'session_state', 'iss'].forEach(
+        (key) => clean.searchParams.delete(key)
+    );
+    return clean;
+};
+
+const isAuthorizationCallback = (url, config) => {
+    const callback = new URL(config.redirect_uri, url);
+    return url.origin === callback.origin && url.pathname === callback.pathname
+        && (url.searchParams.has('code') || url.searchParams.has('error'));
+};
+
+const skippedSilentAuthorization = new Set();
+
+const authorizationReturnUrl = (flow, config) => {
+    const url = new URL(flow.return_url || '/', window.location.origin);
+    if (url.origin !== window.location.origin) {
+        throw new Error('OIDC return URL must remain on the GeoNode origin.');
+    }
+    return isAuthorizationCallback(url, config) ? withoutAuthorizationParams(url) : url;
+};
+
+const finishAuthorization = async(config, discovery, storageKey, url) => {
+    window.history.replaceState(window.history.state, document.title, withoutAuthorizationParams(url).href);
     const code = url.searchParams.get('code');
     const error = url.searchParams.get('error');
-    if (!code && !error) return null;
 
     const flow = readStoredValue(FLOW_KEY);
     if (!flow?.state
         || url.searchParams.get('state') !== flow.state
         || flow.storage_key !== storageKey
         || flow.config?.client_id !== config.client_id
-        || flow.config?.redirect_uri !== config.redirect_uri) {
-        throw new Error('OIDC state validation failed.');
+        || flow.config?.redirect_uri !== config.redirect_uri
+        || !flow.verifier) {
+        // A stale or unrelated callback cannot be exchanged. Resume from the
+        // existing token set or start a fresh authorization from the clean URL.
+        return null;
     }
+    sessionStorage.removeItem(FLOW_KEY);
     if (error) {
-        sessionStorage.removeItem(FLOW_KEY);
-        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
         if (flow.silent && ['login_required', 'interaction_required', 'consent_required'].includes(error)) {
-            return beginAuthorization(config, discovery, storageKey, { silent: false });
+            if (config.require_login === true) {
+                return beginAuthorization(config, discovery, storageKey, { silent: false });
+            }
+            skippedSilentAuthorization.add(storageKey);
+            const destination = authorizationReturnUrl(flow, config);
+            if (destination.pathname === window.location.pathname) {
+                window.history.replaceState(window.history.state, document.title, destination.href);
+            }
+            return null;
         }
         throw new Error(url.searchParams.get('error_description') || error);
     }
@@ -182,26 +228,30 @@ const finishAuthorization = async(config, discovery, storageKey) => {
     try {
         response = await postTokenRequest(discovery, parameters);
     } catch (tokenError) {
-        sessionStorage.removeItem(FLOW_KEY);
-        if (tokenError.code === 'invalid_grant') {
-            window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-            return null;
-        }
+        if (tokenError.code === 'invalid_grant') return null;
         throw tokenError;
     }
     const tokenSet = storeTokenSet(storageKey, response, config, discovery);
-    sessionStorage.removeItem(FLOW_KEY);
-
-    const returnUrl = new URL(flow.return_url || window.location.origin + '/', window.location.origin);
-    if (returnUrl.origin !== window.location.origin) {
-        throw new Error('OIDC return URL must remain on the GeoNode origin.');
-    }
-    window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-    if (returnUrl.href !== window.location.href) {
-        window.location.replace(returnUrl.href);
+    const destination = authorizationReturnUrl(flow, config);
+    if (destination.href !== window.location.href) {
+        window.location.replace(destination.href);
         return new Promise(() => {});
     }
     return tokenSet;
+};
+
+const authorizationCallbacks = new Map();
+
+const getAuthorizationResult = (config, discovery, storageKey) => {
+    const pending = authorizationCallbacks.get(storageKey);
+    if (pending) return pending;
+    const url = new URL(window.location.href);
+    if (!isAuthorizationCallback(url, config)) return null;
+
+    const result = finishAuthorization(config, discovery, storageKey, url)
+        .finally(() => authorizationCallbacks.delete(storageKey));
+    authorizationCallbacks.set(storageKey, result);
+    return result;
 };
 
 export const getOidcAccessToken = async(
@@ -215,8 +265,7 @@ export const getOidcAccessToken = async(
 
     const discovery = providedDiscovery || await loadDiscovery(config.discovery_uri);
     const storageKey = tokenStorageKey(config, discovery);
-    const callbackToken = await finishAuthorization(config, discovery, storageKey);
-    if (callbackToken === false) return null;
+    const callbackToken = await getAuthorizationResult(config, discovery, storageKey);
     if (callbackToken) return callbackToken;
 
     const tokenSet = readStoredValue(storageKey);
@@ -245,7 +294,11 @@ export const getOidcAccessToken = async(
         }
     }
 
-    return allowSilentAuthorization ? beginAuthorization(config, discovery, storageKey) : null;
+    const requiresLogin = config.require_login === true;
+    const mayUseSession = config.has_session === true && !skippedSilentAuthorization.has(storageKey);
+    return allowSilentAuthorization && (requiresLogin || mayUseSession)
+        ? beginAuthorization(config, discovery, storageKey)
+        : null;
 };
 
 let refreshInFlightAccessToken;

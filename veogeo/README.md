@@ -22,6 +22,15 @@ The companion repair record is in `docs/wfs-styles-oidc-repair.md`. Deployment
 storage rules belong in the GeoNode repository: WhiteNoise serves static assets
 from the image; GCSFuse serves user uploads/media and Assets.
 
+## Acceso al catálogo
+
+Por defecto el catálogo de MapStore permite entrar como visitante. Para
+obligar al inicio de sesión desde el catálogo con OIDC habilitado, configura
+`NOXT_MAPSTORE_OIDC_REQUIRE_LOGIN=true` en el entorno del proceso GeoNode.
+Sin la variable o con `false`, una sesión de GeoNode puede obtener un token
+OIDC en silencio y un visitante puede consultar los recursos públicos.
+Los permisos de cada recurso se siguen aplicando en GeoNode y GeoServer.
+
 ## Build
 
 From the repository root, the wheel workflows run:

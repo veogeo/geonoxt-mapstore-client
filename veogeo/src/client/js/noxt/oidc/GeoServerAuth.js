@@ -202,6 +202,13 @@ export const applyOidcBearerAuthorization = async(
         expiresAt = getOidcAccessTokenExpiresAt(accessToken);
     }
     if (!expiresAt || expiresAt <= Date.now()) {
+        const method = (requestConfig.method || 'get').toUpperCase();
+        if (oidcConfig.require_login !== true && ['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+            const headers = { ...(requestConfig.headers || {}) };
+            delete headers.Authorization;
+            delete headers.authorization;
+            return { ...requestConfig, headers };
+        }
         throw new Error(`A valid OIDC access token is required for ${isGeoNodeRequest ? 'GeoNode' : 'GeoServer'} requests.`);
     }
 
