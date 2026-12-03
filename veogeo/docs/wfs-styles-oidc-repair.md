@@ -1,6 +1,6 @@
 # Reparación de WFS-T, estilos y OIDC
 
-**Estado al 2 de diciembre de 2026:** el Actions run 46959500694 publicó el commit `3ff5407c5b4c02fdb6be51fa01434fda856ce4dc`, desplegado en Cloud Run como revisión `geonoxt-dev-geonode-00025-vhk`. WFS-T ya había sido confirmado con `Authorization: Bearer`, QName `geonode:prueba_ex_1` y `totalUpdated=1`; el cambio de estilos está solo en el overlay de MapStore y no modifica WFS. Las capturas posteriores confirman que el editor de estilos sigue fallando.
+**Estado al 2 de diciembre de 2026.** GitHub Actions publicó el wheel del commit `040da7d2951dcb122212cd9ec80f83f3f6b16c24` en el run `46973296762`. Incluye la corrección de selección del catálogo. La revisión anterior, `geonoxt-dev-geonode-00025-vhk`, seguía mostrando el error. WFS-T ya se había confirmado con Bearer, QName `geonode:prueba_ex_1` y `totalUpdated=1`.
 
 ## Repositorios y ubicación del código
 
@@ -36,6 +36,14 @@ En Stable, al abrir el editor, el navegador solicita `rest/about/version`, `rest
 En la captura de GeoNoXT del 2 de diciembre a las 3:04 p. m. no aparecen solicitudes a SLDService; los registros de Cloud Run del intervalo de la prueba tampoco muestran llamadas a `/gsxt/datasets/...`. El editor termina en `StyleEditor error`. La causa en el overlay era escuchar la selección del nodo de MapStore (`SELECT_NODE`) y el inicio del servicio, pero no la selección de capa que usa la vista de recurso de GeoNode (`SET_SELECTED_LAYER`). Así, la vista del catálogo podía dejar el servicio sin inicializar y el editor no llegaba a descubrir formatos ni a cargar la capa/estilo.
 
 El parche corregido escucha `SET_SELECTED_LAYER`, toma la capa del evento y empieza la inicialización dataset-scoped por `/gsxt` en ese punto. Emite la inicialización antes de sincronizar la selección y no vuelve a emitir `SET_SELECTED_LAYER` al recibir esa misma acción, para evitar un ciclo. El cambio vive en `veogeo/patches/gsxt-style-rest-print.patch`; no edita el submódulo MapStore2 ni los parches WFS-T.
+
+El build `46973296762` todavía conservaba otra salida temprana al abrir el editor. El dataset 5 anuncia WMS en `/ows` y WFS en `/wfs`. La detección original de GeoServer requiere un segmento como `/geoserver/` o `/gs/`. Con `/ows` terminaba en la lista WMS de solo lectura, incluso si la selección del catálogo ya había preparado GSXT.
+
+`mapstore-core-gsxt-style-rest.patch` ahora resuelve GSXT al abrir el editor, a partir del ID del dataset y del WMS del GeoServer configurado. Después aplica el reconocimiento original de GeoServer para las capas que no pasan por el gateway. Para el dataset 5 la base es `/gsxt/datasets/5/` y el servicio descubre la versión, formatos, fuentes y capacidades en cada base por dataset. El cambio requiere recompilar los estáticos de MapStore.
+
+En desarrollo, WhiteNoise sirve los estáticos del commit `040da7d2951d` con el parche de `/ows` aplicado, identificados por `gsxt-9aaf994db0db`. En `geonoxt-dev-geonode-00027-vtr` se observaron HTTP 200 para versión, manifiesto, fuentes, capa, metadatos del estilo y SLD. GeoNode corrigió en su propio gateway la reescritura de enlaces que producía `//rest`. Los registros confirmaron la creación de la vista previa temporal (201) y un fallo de actualización (503) por agotamiento de conexiones. El 404 de SLDService pertenece a GeoServer Cloud, cuya imagen activa de `restconfig` carecía de la extensión. El wheel de GitHub citado al inicio precede a la corrección de `/ows`. Los builds posteriores deben incorporar ese parche para conservar el arreglo.
+
+La revisión de GeoServer Cloud `geonoxt-dev-geoserver-sld-activebase` lleva la extensión y devuelve HTTP 200 con el documento de capacidades en la lectura REST autenticada. Cloud SQL quedó en 45 conexiones. WhiteNoise sirve con HTTP 200 el fragmento del editor que había fallado y la lectura WFS sigue respondiendo. Queda por verificar desde Firefox el guardado de un estilo y su persistencia al recargar.
 
 ## OIDC actual y futuro cambio de proveedor
 

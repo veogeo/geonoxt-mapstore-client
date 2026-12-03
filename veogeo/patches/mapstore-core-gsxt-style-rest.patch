@@ -103,24 +103,46 @@ index ce447fc32..b94f23d14 100644
  
  /*
   * Observable to get code of a style, it works only in edit status
-@@ -261,8 +262,19 @@ export const toggleStyleEditorEpic = (action$, store) =>
-             }
- 
-             const layerUrl = getDefaultUrl(layer.url).split(geoserverName);
--            const baseUrl = `${layerUrl[0]}${geoserverName}`;
-+            const directBaseUrl = `${layerUrl[0]}${geoserverName}`;
-             const lastStyleService = styleServiceSelector(state);
-+            const datasetId = layer?.extendedParams?.pk;
-+            const gatewayRoot = (getConfigProp('geoNodeSettings')?.geoserverStyleRestUrl || '').replace(/\/+$/, '');
-+            const datasetGatewayBaseUrl = datasetId && gatewayRoot
-+                ? `${gatewayRoot}/datasets/${encodeURIComponent(datasetId)}`
+@@ -253,16 +254,29 @@ export const toggleStyleEditorEpic = (action$, store) =>
+             if (enabledStyleEditorSelector(state) && isInitialized) return Rx.Observable.empty();
+
+             const layer = action.layer || getSelectedLayer(state);
+             if (!layer || layer && !layer.url) return Rx.Observable.empty();
+
+-            const geoserverName = findGeoServerName(layer);
+-            if (!geoserverName) {
++            const { geoserverStyleRestUrl, geoserverUrl } = getConfigProp('geoNodeSettings') || {};
++            const datasetId = layer.extendedParams?.pk;
++            const layerUrl = getDefaultUrl(layer.url) || '';
++            const geoserverRoot = (geoserverUrl || '').replace(/\/+$/, '');
++            const isLocalWms = layer.type === 'wms' && geoserverRoot && layerUrl.startsWith(`${geoserverRoot}/`);
++            const datasetGateway = datasetId && geoserverStyleRestUrl && isLocalWms
++                ? `${geoserverStyleRestUrl.replace(/\/+$/, '')}/datasets/${encodeURIComponent(datasetId)}/`
 +                : null;
-+            const isDatasetScopedStyleService = lastStyleService?.datasetScoped
-+                && String(lastStyleService.datasetId) === String(datasetId)
-+                && (lastStyleService.baseUrl || '').replace(/\/+$/, '') === datasetGatewayBaseUrl;
-+            const baseUrl = isDatasetScopedStyleService
-+                ? `${datasetGatewayBaseUrl}/`
-+                : directBaseUrl;
- 
++            const geoserverName = datasetGateway ? null : findGeoServerName(layer);
++            if (!datasetGateway && !geoserverName) {
+                 return getAvailableStylesFromLayerCapabilities(layer);
+             }
+
+-            const layerUrl = getDefaultUrl(layer.url).split(geoserverName);
+-            const baseUrl = `${layerUrl[0]}${geoserverName}`;
++            const baseUrl = datasetGateway || `${layerUrl.split(geoserverName)[0]}${geoserverName}`;
+             const lastStyleService = styleServiceSelector(state);
++            const styleService = datasetGateway ? {
++                baseUrl,
++                isStatic: false,
++                datasetScoped: true,
++                datasetId: String(datasetId)
++            } : (lastStyleService?.datasetScoped ? undefined : lastStyleService);
+
              return Rx.Observable.concat(
                  Rx.Observable.of(
+@@ -274,7 +288,7 @@ export const toggleStyleEditorEpic = (action$, store) =>
+                 ),
+                 Rx.Observable.defer(() => updateStyleService({
+                     baseUrl,
+-                    styleService: lastStyleService
++                    styleService
+                 }))
+                     .switchMap((styleService) => {
+                         return Rx.Observable.concat(
