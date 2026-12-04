@@ -222,7 +222,10 @@ export const applyOidcBearerAuthorization = async(
     }
     if (!expiresAt || expiresAt <= Date.now()) {
         const method = (authRequestConfig.method || 'get').toUpperCase();
-        if (oidcConfig.require_login !== true && ['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+        // OIDC identifies the caller; GeoNode and GeoServer permissions decide
+        // whether an anonymous read is allowed. Let safe reads reach those
+        // servers even when interactive login is configured as mandatory.
+        if (['GET', 'HEAD', 'OPTIONS'].includes(method)) {
             return removeAuthorizationHeader(authRequestConfig);
         }
         throw new Error(`A valid OIDC access token is required for ${isGeoNodeRequest ? 'GeoNode' : 'GeoServer'} requests.`);
