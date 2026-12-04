@@ -161,11 +161,13 @@ export const applyOidcBearerAuthorization = async(
     // Remove only the incomplete scheme; valid tokens continue through the
     // normal refresh/validation path below.
     const hasEmptyBearer = /^Bearer\s*$/i.test(authorizationValue);
-    if (hasEmptyBearer) requestConfig = removeAuthorizationHeader(requestConfig);
+    const authRequestConfig = hasEmptyBearer
+        ? removeAuthorizationHeader(requestConfig)
+        : requestConfig;
 
     if (!oidcConfig?.enabled) {
         oidcConfig = await loadOidcClientConfig();
-        if (!oidcConfig?.enabled) return requestConfig;
+        if (!oidcConfig?.enabled) return authRequestConfig;
     }
     const oidcGeoServerLocation = oidcConfig.geoserver_public_location || configuredGeoServerLocation;
     if (!isGeoNodeRequest && !isConfiguredGeoServerRequest(requestUrl, currentUrl, oidcGeoServerLocation)) {
@@ -219,17 +221,17 @@ export const applyOidcBearerAuthorization = async(
         expiresAt = getOidcAccessTokenExpiresAt(accessToken);
     }
     if (!expiresAt || expiresAt <= Date.now()) {
-        const method = (requestConfig.method || 'get').toUpperCase();
+        const method = (authRequestConfig.method || 'get').toUpperCase();
         if (oidcConfig.require_login !== true && ['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-            return removeAuthorizationHeader(requestConfig);
+            return removeAuthorizationHeader(authRequestConfig);
         }
         throw new Error(`A valid OIDC access token is required for ${isGeoNodeRequest ? 'GeoNode' : 'GeoServer'} requests.`);
     }
 
     return {
-        ...requestConfig,
+        ...authRequestConfig,
         headers: {
-            ...(requestConfig.headers || {}),
+            ...(authRequestConfig.headers || {}),
             Authorization: `Bearer ${accessToken}`
         }
     };
