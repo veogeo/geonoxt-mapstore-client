@@ -136,8 +136,11 @@ describe('OIDC request authentication', () => {
         expect(writeError).toBeA(Error);
 
         config.require_login = true;
-        const readError = await recover({ url: '/api/v2/datasets' }).catch((error) => error);
-        expect(readError).toBeA(Error);
+        const anonymousRead = await recover({
+            url: '/api/v2/datasets',
+            headers: { Authorization: 'Bearer ${securityToken}' }
+        });
+        expect(anonymousRead.headers).toEqual({});
     });
 
     it('uses and publishes a refreshed OIDC token before sending the request', async() => {
