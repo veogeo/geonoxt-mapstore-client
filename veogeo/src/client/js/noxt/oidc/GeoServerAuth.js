@@ -102,6 +102,13 @@ const loadOidcClientConfig = () => {
 const getConfiguredGeoServerLocation = (oidcConfig) => oidcConfig?.geoserver_public_location
     || getConfigProp('geoNodeSettings')?.geoserverUrl;
 
+const removeAuthorizationHeader = (requestConfig) => {
+    const headers = { ...(requestConfig.headers || {}) };
+    delete headers.Authorization;
+    delete headers.authorization;
+    return { ...requestConfig, headers };
+};
+
 export const applyOidcBearerAuthorization = async(
     requestConfig,
     store,
@@ -139,12 +146,22 @@ export const applyOidcBearerAuthorization = async(
         || (typeof getHeader === 'function'
             ? getHeader.call(requestConfig.headers, 'Authorization')
             : undefined);
-    const configuredBearerToken = /^Bearer\s+(.+)$/i.exec(String(configuredAuthorization || ''))?.[1];
+    const authorizationValue = String(configuredAuthorization || '');
+    const configuredBearerToken = /^Bearer\s+(.+)$/i.exec(authorizationValue)?.[1];
+    const hasBearerScheme = /^Bearer(?:\s|$)/i.test(authorizationValue);
     if (configuredAuthorization
-        && !String(configuredAuthorization).includes('${securityToken}')
-        && !configuredBearerToken) {
+        && !authorizationValue.includes('${securityToken}')
+        && !hasBearerScheme) {
         return requestConfig;
     }
+
+    // MapStore can expand `Bearer ${securityToken}` before this interceptor
+    // runs. For a public visitor that leaves a bare `Bearer` header, which
+    // GeoServer correctly rejects instead of evaluating the anonymous ACL.
+    // Remove only the incomplete scheme; valid tokens continue through the
+    // normal refresh/validation path below.
+    const hasEmptyBearer = /^Bearer\s*$/i.test(authorizationValue);
+    if (hasEmptyBearer) requestConfig = removeAuthorizationHeader(requestConfig);
 
     if (!oidcConfig?.enabled) {
         oidcConfig = await loadOidcClientConfig();
@@ -204,10 +221,7 @@ export const applyOidcBearerAuthorization = async(
     if (!expiresAt || expiresAt <= Date.now()) {
         const method = (requestConfig.method || 'get').toUpperCase();
         if (oidcConfig.require_login !== true && ['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-            const headers = { ...(requestConfig.headers || {}) };
-            delete headers.Authorization;
-            delete headers.authorization;
-            return { ...requestConfig, headers };
+            return removeAuthorizationHeader(requestConfig);
         }
         throw new Error(`A valid OIDC access token is required for ${isGeoNodeRequest ? 'GeoNode' : 'GeoServer'} requests.`);
     }
