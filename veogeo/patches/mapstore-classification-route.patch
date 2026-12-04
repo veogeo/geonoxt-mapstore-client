@@ -1,0 +1,20 @@
+diff --git a/web/client/api/SLDService.js b/web/client/api/SLDService.js
+--- a/web/client/api/SLDService.js
++++ b/web/client/api/SLDService.js
+@@ -200,10 +200,13 @@
+      * @returns {string} url to get a classification metadata JSON
+      */
+     getStyleMetadataService: (layer, params, styleService) => {
+-        const { baseUrl = '', isStatic = false } = styleService || {};
+-        const parts = urlParts(isStatic ? baseUrl : getLayerUrl(layer));
++        const { baseUrl = '', isStatic = false, datasetScoped = false } = styleService || {};
++        const parts = urlParts(isStatic || datasetScoped ? baseUrl : getLayerUrl(layer));
++        const servicePath = datasetScoped
++            ? `${parts.rootPath.replace(/\/+$/, '')}/rest/sldservice/${layer.name}/classify.json`
++            : `${parts.applicationRootPath}/rest/sldservice/${layer.name}/classify.json`;
+         return url.format(Object.assign(getUrl(parts), {
+-            pathname: parts.applicationRootPath + "/rest/sldservice/" + layer.name + "/classify.json",
++            pathname: servicePath,
+             query: params
+         }));
+     },
