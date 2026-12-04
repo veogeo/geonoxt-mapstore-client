@@ -45,5 +45,9 @@ npm run compile
 ```
 
 The script is idempotent. The submodule pointer stays pinned; the patches are
-build inputs and are not commits to the upstream MapStore2 repository. Do not
-commit generated `static/mapstore/dist/` output as overlay source.
+build inputs and are not commits to the upstream MapStore2 repository. All
+GeoNoXT framework changes must be stored under `veogeo/patches/`; never edit,
+stage, commit, push, or update the MapStore2 gitlink. Running the overlay
+materializes patches in the submodule for the build. After local builds or patch
+inspection, restore the submodule worktree so it is clean. Do not commit
+generated `static/mapstore/dist/` output as overlay source.
