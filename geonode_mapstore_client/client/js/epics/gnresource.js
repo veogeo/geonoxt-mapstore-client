@@ -41,7 +41,8 @@ import {
     selectNode,
     showSettings,
     updateNode,
-    hideSettings
+    hideSettings,
+    ADD_LAYER
 } from '@mapstore/framework/actions/layers';
 import {
     setSelectedResource,
@@ -239,7 +240,6 @@ const resourceTypes = {
                         selectNode(newLayer.id, 'layer', false),
                         ...((hasNoGeometry || page === 'dataset_edit_data_viewer')
                             ? [
-                                browseData(newLayer),
                                 ...(hasDownloadPermission ? [] : [setDatasetEditPermissionsError('gnviewer.noEditPermissions')])
                             ]
                             : []),
@@ -259,47 +259,64 @@ const resourceTypes = {
                         ? getApproximateViewForExtent(extent, projection)
                         : { zoom: DATASET_FALLBACK_ZOOM };
 
+                    const shouldBrowseData = hasNoGeometry || page === 'dataset_edit_data_viewer';
+                    // On a new dataset load, browseData can run before ADD_LAYER_AND_DESCRIBE
+                    // has put the layer in the MapStore layer state. The feature grid then
+                    // loads its schema, but its first page query has no selected WFS layer
+                    // and silently stays empty. Subscribe before emitting the setup actions
+                    // and start the grid only once that exact layer has been added.
+                    const browseDataAfterLayer$ = shouldBrowseData && isNewLoad
+                        ? options.action$.ofType(ADD_LAYER)
+                            .filter(({ layer } = {}) => layer?.id === newLayer.id)
+                            .take(1)
+                            .map(() => browseData(newLayer))
+                        : Observable.empty();
+
                     return Observable.concat(
-                        Observable.of(
-                            configureMap({
-                                ...mapConfig,
-                                map: {
-                                    ...mapConfig.map,
-                                    ...mapLayerData?.mapConfig?.map,
-                                    ...initialView,
-                                    visualizationMode: ['3dtiles'].includes(subtype) ? VisualizationModes._3D : VisualizationModes._2D,
-                                    // on same-resource navigation the layer is already described;
-                                    // on new loads it is added via addLayerAndDescribe below
-                                    layers: [
-                                        ...mapConfig.map.layers,
-                                        ...(!isNewLoad ? [{ ...newLayer, isDataset: true, _v_: Date.now() }] : [])
-                                    ]
-                                }
-                            }),
-                            // Always dispatch — an undefined payload resets the slice so a
-                            // projection list from a previously-loaded dataset does not leak
-                            // into a dataset that has no persisted crsSelector config.
-                            setProjectionsConfig(mapLayerData?.mapConfig?.crsSelector),
-                            setControlProperty('toolbar', 'expanded', false),
-                            forceUpdateMapLayout(),
-                            // on new loads: configureMap (= MAP_CONFIG_LOADED) has already updated
-                            // the layers state, so addLayerAndDescribe safely appends + describes
-                            ...(isNewLoad
-                                ? [addLayerAndDescribe({ ...newLayer, isDataset: true, _v_: Date.now() }, { zoomToLayer: false })]
-                                : []
-                            ),
-                            ...pageSpecificActions,
-                            ...(isNewLoad ? [setResource({...gnLayer, hasNoGeometry})] : []),
-                            setResourceId(pk),
-                            ...(newLayer?.bboxError
-                                ? [warningNotification({ title: "gnviewer.invalidBbox", message: "gnviewer.invalidBboxMsg" })]
-                                : []),
-                            // unblock the Viewer route so the Map plugin actually mounts
-                            // before fitBoundsAfterMapReady fires the deferred zoomToExtent;
-                            // otherwise the ZOOM_TO_EXTENT hook is not registered and the
-                            // fit falls back to legacyZoomToExtent against default state.
-                            loadingResourceConfig(false)
+                        Observable.merge(
+                            browseDataAfterLayer$,
+                            Observable.of(
+                                configureMap({
+                                    ...mapConfig,
+                                    map: {
+                                        ...mapConfig.map,
+                                        ...mapLayerData?.mapConfig?.map,
+                                        ...initialView,
+                                        visualizationMode: ['3dtiles'].includes(subtype) ? VisualizationModes._3D : VisualizationModes._2D,
+                                        // on same-resource navigation the layer is already described;
+                                        // on new loads it is added via addLayerAndDescribe below
+                                        layers: [
+                                            ...mapConfig.map.layers,
+                                            ...(!isNewLoad ? [{ ...newLayer, isDataset: true, _v_: Date.now() }] : [])
+                                        ]
+                                    }
+                                }),
+                                // Always dispatch — an undefined payload resets the slice so a
+                                // projection list from a previously-loaded dataset does not leak
+                                // into a dataset that has no persisted crsSelector config.
+                                setProjectionsConfig(mapLayerData?.mapConfig?.crsSelector),
+                                setControlProperty('toolbar', 'expanded', false),
+                                forceUpdateMapLayout(),
+                                // on new loads: configureMap (= MAP_CONFIG_LOADED) has already updated
+                                // the layers state, so addLayerAndDescribe safely appends + describes
+                                ...(isNewLoad
+                                    ? [addLayerAndDescribe({ ...newLayer, isDataset: true, _v_: Date.now() }, { zoomToLayer: false })]
+                                    : []
+                                ),
+                                ...pageSpecificActions,
+                                ...(isNewLoad ? [setResource({...gnLayer, hasNoGeometry})] : []),
+                                setResourceId(pk),
+                                ...(newLayer?.bboxError
+                                    ? [warningNotification({ title: "gnviewer.invalidBbox", message: "gnviewer.invalidBboxMsg" })]
+                                    : []),
+                                // unblock the Viewer route so the Map plugin actually mounts
+                                // before fitBoundsAfterMapReady fires the deferred zoomToExtent;
+                                // otherwise the ZOOM_TO_EXTENT hook is not registered and the
+                                // fit falls back to legacyZoomToExtent against default state.
+                                loadingResourceConfig(false)
+                            )
                         ),
+                        ...(shouldBrowseData && !isNewLoad ? [Observable.of(browseData(newLayer))] : []),
                         fitBoundsAfterMapReady(options.action$, extent)
                     );
                 });
