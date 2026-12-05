@@ -1,0 +1,44 @@
+--- a/web/client/epics/styleeditor.js
++++ b/web/client/epics/styleeditor.js
+@@ -351,6 +351,10 @@
+                                 })
+                         );
+                     })
++                    .catch((error) => Rx.Observable.of(
++                        errorStyle('availableStyles', error),
++                        loadedStyle()
++                    ))
+             );
+         });
+ /**
+--- a/web/client/api/geoserver/About.js
++++ b/web/client/api/geoserver/About.js
+@@ -29,13 +29,13 @@
+ export const getVersion = function({ baseUrl }) {
+     if (cache[baseUrl]) return new Promise((resolve) => resolve(cache[baseUrl]));
+     return axios.all([
+-        axios.get(`${baseUrl}rest/about/version`, {'Content-Type': 'application/json' })
++        axios.get(`${baseUrl}rest/about/version`, { headers: { Accept: 'application/json' }, timeout: 30000 })
+             .then(({ data }) => get(data, 'about.resource'))
+             .catch(() => null),
+-        axios.get(`${baseUrl}rest/about/manifest`, {'Content-Type': 'application/json' })
++        axios.get(`${baseUrl}rest/about/manifest`, { headers: { Accept: 'application/json' }, timeout: 30000 })
+             .then(({ data }) => get(data, 'about.resource'))
+             .catch(() => null),
+-        axios.get(`${baseUrl}rest/fonts`, {'Content-Type': 'application/json' })
++        axios.get(`${baseUrl}rest/fonts`, { headers: { Accept: 'application/json' }, timeout: 30000 })
+             .then(({ data }) => get(data, 'fonts'))
+             .catch(() => null)
+     ])
+--- a/web/client/api/StyleEditor.js
++++ b/web/client/api/StyleEditor.js
+@@ -154,6 +154,9 @@
+                 : StylesAPI.getStyleService({ baseUrl: serviceBaseUrl });
+             return servicePromise
+                 .then((updatedStyleService) => {
++                    if (!updatedStyleService?.baseUrl) {
++                        throw new Error('GeoServer style service metadata is unavailable.');
++                    }
+                     // TODO: avoid request if the sld service is not available in GeoServer
+                     // this improvement needs a complete support of custom intervals
+                     // eg: look in manifest for jars related to sld service

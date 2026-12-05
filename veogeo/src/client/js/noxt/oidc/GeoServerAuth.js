@@ -160,7 +160,8 @@ export const applyOidcBearerAuthorization = async(
     // GeoServer correctly rejects instead of evaluating the anonymous ACL.
     // Remove only the incomplete scheme; valid tokens continue through the
     // normal refresh/validation path below.
-    const hasEmptyBearer = /^Bearer\s*$/i.test(authorizationValue);
+    const hasEmptyBearer = /^Bearer\s*$/i.test(authorizationValue)
+        || authorizationValue.includes('${securityToken}');
     const authRequestConfig = hasEmptyBearer
         ? removeAuthorizationHeader(requestConfig)
         : requestConfig;
@@ -179,6 +180,10 @@ export const applyOidcBearerAuthorization = async(
     // configured public origin and path.
 
     let accessToken = security?.token || configuredBearerToken;
+
+    if (!accessToken && oidcConfig.has_session === false) {
+        return removeAuthorizationHeader(authRequestConfig);
+    }
 
     let recoveryAttempted = false;
     let tokenSet;
@@ -221,14 +226,10 @@ export const applyOidcBearerAuthorization = async(
         expiresAt = getOidcAccessTokenExpiresAt(accessToken);
     }
     if (!expiresAt || expiresAt <= Date.now()) {
-        const method = (authRequestConfig.method || 'get').toUpperCase();
-        // OIDC identifies the caller; GeoNode and GeoServer permissions decide
-        // whether an anonymous read is allowed. Let safe reads reach those
-        // servers even when interactive login is configured as mandatory.
-        if (['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-            return removeAuthorizationHeader(authRequestConfig);
-        }
-        throw new Error(`A valid OIDC access token is required for ${isGeoNodeRequest ? 'GeoNode' : 'GeoServer'} requests.`);
+        // Authentication supplies identity. GeoServer ACL and GeoNode dataset
+        // permissions authorize every operation, including POST WFS queries and
+        // transactions. Never infer access from the HTTP method in the client.
+        return removeAuthorizationHeader(authRequestConfig);
     }
 
     return {

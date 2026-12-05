@@ -1,0 +1,24 @@
+--- a/geonode_mapstore_client/client/js/epics/gnresource.js
++++ b/geonode_mapstore_client/client/js/epics/gnresource.js
+@@ -873,6 +873,15 @@
+                 );
+         });
+ 
++export const gnNotifyFeatureSave = (action$) =>
++    action$.ofType(SAVE_SUCCESS)
++        .map(() => successNotification({
++            title: "saveDialog.saveSuccessTitle",
++            message: "saveDialog.saveSuccessMessage",
++            autoDismiss: 5,
++            position: 'tc'
++        }));
++
+ export const gnUpdateResourceExtent = (action$, store) =>
+     action$.ofType(UPDATE_RESOURCE_EXTENT, SAVE_SUCCESS)
+         .switchMap((action) => {
+--- a/geonode_mapstore_client/client/js/epics/gnresource.js
++++ b/geonode_mapstore_client/client/js/epics/gnresource.js
+@@ -948,2 +948,3 @@
+     gnUpdateResourceExtent,
++    gnNotifyFeatureSave,
+     gnUpdateEditProjectionEpic

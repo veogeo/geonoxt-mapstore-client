@@ -117,7 +117,7 @@ describe('OIDC request authentication', () => {
         expect(request.headers.Authorization).toBe(`Bearer ${recoveredToken}`);
     });
 
-    it('allows anonymous catalogue reads without relaxing WFS-T writes', async() => {
+    it('lets GeoServer ACL authorize anonymous requests for every WFS operation', async() => {
         const config = { enabled: true, geoserver_public_location: 'http://localhost/geoserver' };
         const recover = (request) => applyGeoServerBearerAuthorization(
             request,
@@ -132,8 +132,16 @@ describe('OIDC request authentication', () => {
             headers: { Authorization: 'Bearer ${securityToken}', Accept: 'application/json' }
         });
         expect(request.headers).toEqual({ Accept: 'application/json' });
-        const writeError = await recover({ url: '/geoserver/wfs', method: 'post' }).catch((error) => error);
-        expect(writeError).toBeA(Error);
+        for (const operation of ['GetFeature', 'Transaction']) {
+            const result = await recover({
+                url: '/geoserver/wfs',
+                method: 'post',
+                data: `<wfs:${operation} xmlns:wfs="http://www.opengis.net/wfs"/>`,
+                headers: { Authorization: 'Bearer ' }
+            });
+            expect(result.headers).toEqual({});
+            expect(result.data).toContain(operation);
+        }
 
         config.require_login = true;
         const anonymousRead = await recover({

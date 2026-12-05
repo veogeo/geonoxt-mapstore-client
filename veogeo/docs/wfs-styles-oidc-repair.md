@@ -76,3 +76,12 @@ Después del próximo build y despliegue, con una sesión autenticada:
 4. Confirmar en Network las lecturas de formato y capacidades bajo `/gsxt/datasets/<id>/rest/` con Bearer; luego listar estilos, editar y guardar uno, crear otro mediante `/gsxt`, recargar y confirmar persistencia.
 
 Un HTTP 200 cuyo cuerpo es ows:ExceptionReport no es una transacción WFS exitosa. Hasta confirmar los cuatro pasos en el servicio desplegado, el incidente sigue abierto.
+
+## 2026-12-05: autorización WFS y regresiones de interfaz
+
+- La identidad pertenece al interceptor OIDC; la autorización corresponde a GeoServer ACL y a los permisos del dataset en GeoNode. No bloquear WFS por el método HTTP o por ausencia de token: GetFeature usa POST, al igual que Transaction. Sin token válido, enviar la solicitud sin Authorization y dejar que el servidor evalúe sus reglas. Con token válido, conservar el Bearer.
+- En Cloud Run, POST GetFeature anónimo para `geonode:prueba_ex_1`, namespace publicado `http://geonode`, devuelve FeatureCollection. Una Update anónima filtrada a un FeatureId inexistente recibe la excepción `Feature type 'prueba_ex_1' is not available`; no se modifica ningún dato. GeoServer oculta así el tipo no autorizado para escritura. No tomar HTTP 200 por éxito: revisar el cuerpo OGC.
+- `feature-save-notification.patch` registra una notificación al recibir SAVE_SUCCESS del WFS-T. Es independiente del recálculo de bbox y no anuncia éxito antes de la respuesta de la transacción.
+- `mapstore-style-initialization.patch` solicita los metadatos de versión, módulos y fuentes como JSON. Antes se ponía Content-Type como opción Axios, sin pedir JSON en Accept. También rechaza metadatos incompletos sin guardarlos en caché y finaliza el indicador de carga si falla la inicialización, para que el error sea visible y se pueda reintentar.
+- El submódulo MapStore2 del checkout permanece limpio. Los parches se comprueban en una copia temporal; los cambios permanentes están bajo veogeo.
+- Estas correcciones requieren publicar otra wheel y desplegarla; el runtime 83929252 no contiene estos cambios. No confundir el resultado de pruebas locales con confirmación del flujo desplegado en navegador.
