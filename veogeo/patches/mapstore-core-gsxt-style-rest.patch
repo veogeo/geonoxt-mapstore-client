@@ -104,7 +104,7 @@ index ce447fc32..b94f23d14 100644
  
  /*
   * Observable to get code of a style, it works only in edit status
-@@ -253,16 +255,30 @@ export const toggleStyleEditorEpic = (action$, store) =>
+@@ -253,16 +255,33 @@ export const toggleStyleEditorEpic = (action$, store) =>
              if (enabledStyleEditorSelector(state) && isInitialized) return Rx.Observable.empty();
 
              const layer = action.layer || getSelectedLayer(state);
@@ -116,8 +116,11 @@ index ce447fc32..b94f23d14 100644
 +            const resourceDatasetId = getViewedResourceType(state) === 'dataset' ? getResourceId(state) : undefined;
 +            const datasetId = resourceDatasetId || layer.extendedParams?.pk;
 +            const layerUrl = getDefaultUrl(layer.url) || '';
-+            const geoserverRoot = (geoserverUrl || '').replace(/\/+$/, '');
-+            const isLocalWms = layer.type === 'wms' && geoserverRoot && layerUrl.startsWith(`${geoserverRoot}/`);
++            const normalizeEndpoint = (url) => (url || '').split(/[?#]/)[0].replace(/\/+$/, '');
++            const geoserverRoot = normalizeEndpoint(geoserverUrl);
++            const layerEndpoint = normalizeEndpoint(layerUrl);
++            const isLocalWms = layer.type === 'wms' && geoserverRoot &&
++                (layerEndpoint === geoserverRoot || layerEndpoint.startsWith(`${geoserverRoot}/`));
 +            const datasetGateway = datasetId && geoserverStyleRestUrl && isLocalWms
 +                ? `${geoserverStyleRestUrl.replace(/\/+$/, '')}/datasets/${encodeURIComponent(datasetId)}/`
 +                : null;
