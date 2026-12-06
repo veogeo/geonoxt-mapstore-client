@@ -148,3 +148,18 @@ index ce447fc32..b94f23d14 100644
                  }))
                      .switchMap((styleService) => {
                          return Rx.Observable.concat(
+diff --git a/web/client/api/SLDService.js b/web/client/api/SLDService.js
+index d220c3758..000000000 100644
+--- a/web/client/api/SLDService.js
++++ b/web/client/api/SLDService.js
+@@ -199,8 +199,8 @@ const API = {
+      * @returns {string} url to get a classification metadata JSON
+      */
+     getStyleMetadataService: (layer, params, styleService) => {
+-        const { baseUrl = '', isStatic = false } = styleService || {};
+-        const parts = urlParts(isStatic ? baseUrl : getLayerUrl(layer));
++        const { baseUrl = '', isStatic = false, datasetScoped = false } = styleService || {};
++        const parts = urlParts(isStatic || datasetScoped ? baseUrl : getLayerUrl(layer));
+         return url.format(Object.assign(getUrl(parts), {
+             pathname: parts.applicationRootPath + "/rest/sldservice/" + layer.name + "/classify.json",
+             query: params
