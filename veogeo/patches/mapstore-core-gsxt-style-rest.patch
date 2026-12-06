@@ -1,5 +1,41 @@
+diff --git a/web/client/api/SLDService.js b/web/client/api/SLDService.js
+index d220c3758..98222ae2b 100644
+--- a/web/client/api/SLDService.js
++++ b/web/client/api/SLDService.js
+@@ -7,6 +7,7 @@
+  */
+ 
+ import { urlParts } from '../utils/URLUtils';
++import { getConfigProp } from '../utils/ConfigUtils';
+ 
+ import url from 'url';
+ import { sortBy, head, castArray, isNumber, isString } from 'lodash';
+@@ -200,10 +201,20 @@ const API = {
+      * @returns {string} url to get a classification metadata JSON
+      */
+     getStyleMetadataService: (layer, params, styleService) => {
+-        const { baseUrl = '', isStatic = false } = styleService || {};
+-        const parts = urlParts(isStatic ? baseUrl : getLayerUrl(layer));
++        const { baseUrl = '', isStatic = false, datasetScoped = false, datasetId } = styleService || {};
++        const { geoserverStyleRestUrl = '' } = getConfigProp('geoNodeSettings') || {};
++        const scopedDatasetId = datasetId || layer.extendedParams?.pk;
++        const datasetBaseUrl = datasetScoped && baseUrl
++            ? baseUrl
++            : scopedDatasetId && geoserverStyleRestUrl
++                ? `${geoserverStyleRestUrl.replace(/\/+$/, '')}/datasets/${encodeURIComponent(scopedDatasetId)}/`
++                : null;
++        const parts = urlParts(datasetBaseUrl || (isStatic ? baseUrl : getLayerUrl(layer)));
++        const servicePath = datasetBaseUrl
++            ? `${parts.rootPath.replace(/\/+$/, '')}/rest/sldservice/${layer.name}/classify.json`
++            : `${parts.applicationRootPath}/rest/sldservice/${layer.name}/classify.json`;
+         return url.format(Object.assign(getUrl(parts), {
+-            pathname: parts.applicationRootPath + "/rest/sldservice/" + layer.name + "/classify.json",
++            pathname: servicePath,
+             query: params
+         }));
+     },
 diff --git a/web/client/api/StyleEditor.js b/web/client/api/StyleEditor.js
-index a71edb4a0..3aa2b5d6a 100644
+index a71edb4a0..bc7048f5e 100644
 --- a/web/client/api/StyleEditor.js
 +++ b/web/client/api/StyleEditor.js
 @@ -145,9 +145,9 @@ const API = {
@@ -15,7 +51,7 @@ index a71edb4a0..3aa2b5d6a 100644
              // request style service only if the styleService is not declared in cfg
              const servicePromise = styleService?.isStatic
                  ? new Promise(resolve => resolve(styleService))
-@@ -166,4 +166,8 @@ const API = {
+@@ -164,6 +164,10 @@ const API = {
                  .then(([updatedStyleService, serviceCapabilities]) => {
                      const newStyleService = {
                          ...updatedStyleService,
@@ -24,6 +60,38 @@ index a71edb4a0..3aa2b5d6a 100644
 +                            datasetId: styleService.datasetId
 +                        }),
                          classificationMethods: serviceCapabilities
+                             // use only supported methods on the client
+                             ? filterMethods(serviceCapabilities)
+diff --git a/web/client/api/__tests__/SLDService-test.js b/web/client/api/__tests__/SLDService-test.js
+index 3b55e5131..d1227f079 100644
+--- a/web/client/api/__tests__/SLDService-test.js
++++ b/web/client/api/__tests__/SLDService-test.js
+@@ -9,6 +9,7 @@
+ import expect from 'expect';
+ 
+ import API from '../SLDService';
++import { getConfigProp, removeConfigProp, setConfigProp } from '../../utils/ConfigUtils';
+ 
+ const layer = {
+     url: 'http://localhost:8080/geoserver/wms',
+@@ -304,6 +305,17 @@ describe('Test correctness of the SLDService APIs', () => {
+         expect(result.indexOf('param1=value1') > 0).toBe(true);
+         expect(result.indexOf('param2=value2') > 0).toBe(true);
+     });
++    it('routes dataset metadata requests through the dataset REST gateway', () => {
++        const oldSettings = getConfigProp('geoNodeSettings');
++        setConfigProp('geoNodeSettings', { geoserverStyleRestUrl: 'http://localhost:8080/gsxt' });
++        try {
++            const result = API.getStyleMetadataService({ ...layer, extendedParams: { pk: 5 } }, params);
++            expect(result.indexOf('http://localhost:8080/gsxt/datasets/5/rest/sldservice/mylayer/classify.json')).toBe(0);
++        } finally {
++            if (oldSettings === undefined) removeConfigProp('geoNodeSettings');
++            else setConfigProp('geoNodeSettings', oldSettings);
++        }
++    });
+     it('check getStyleMetadataService with static style service', () => {
+         const styleService = { baseUrl: 'http://localhost:8080/static/wms', isStatic: true };
+         const result = API.getStyleMetadataService(layer, params, styleService);
 diff --git a/web/client/api/__tests__/StyleEditor-test.js b/web/client/api/__tests__/StyleEditor-test.js
 index 01fa6623d..bf6091343 100644
 --- a/web/client/api/__tests__/StyleEditor-test.js
@@ -92,7 +160,7 @@ index d8438c15b..167fe8b0b 100644
              return [ 200, {}];
          });
 diff --git a/web/client/epics/styleeditor.js b/web/client/epics/styleeditor.js
-index ce447fc32..b94f23d14 100644
+index ce447fc32..a48df2bed 100644
 --- a/web/client/epics/styleeditor.js
 +++ b/web/client/epics/styleeditor.js
 @@ -61,6 +61,8 @@ import { generateTemporaryStyleId, generateStyleId, STYLE_OWNER_NAME, getNamePar
@@ -104,12 +172,10 @@ index ce447fc32..b94f23d14 100644
  
  /*
   * Observable to get code of a style, it works only in edit status
-@@ -253,16 +255,33 @@ export const toggleStyleEditorEpic = (action$, store) =>
-             if (enabledStyleEditorSelector(state) && isInitialized) return Rx.Observable.empty();
-
+@@ -255,14 +257,31 @@ export const toggleStyleEditorEpic = (action$, store) =>
              const layer = action.layer || getSelectedLayer(state);
              if (!layer || layer && !layer.url) return Rx.Observable.empty();
-
+ 
 -            const geoserverName = findGeoServerName(layer);
 -            if (!geoserverName) {
 +            const { geoserverStyleRestUrl, geoserverUrl } = getConfigProp('geoNodeSettings') || {};
@@ -128,7 +194,7 @@ index ce447fc32..b94f23d14 100644
 +            if (!datasetGateway && !geoserverName) {
                  return getAvailableStylesFromLayerCapabilities(layer);
              }
-
+ 
 -            const layerUrl = getDefaultUrl(layer.url).split(geoserverName);
 -            const baseUrl = `${layerUrl[0]}${geoserverName}`;
 +            const baseUrl = datasetGateway || `${layerUrl.split(geoserverName)[0]}${geoserverName}`;
@@ -139,10 +205,10 @@ index ce447fc32..b94f23d14 100644
 +                datasetScoped: true,
 +                datasetId: String(datasetId)
 +            } : (lastStyleService?.datasetScoped ? undefined : lastStyleService);
-
+ 
              return Rx.Observable.concat(
                  Rx.Observable.of(
-@@ -274,7 +288,7 @@ export const toggleStyleEditorEpic = (action$, store) =>
+@@ -271,7 +290,7 @@ export const toggleStyleEditorEpic = (action$, store) =>
                  ),
                  Rx.Observable.defer(() => updateStyleService({
                      baseUrl,
@@ -151,18 +217,3 @@ index ce447fc32..b94f23d14 100644
                  }))
                      .switchMap((styleService) => {
                          return Rx.Observable.concat(
-diff --git a/web/client/api/SLDService.js b/web/client/api/SLDService.js
-index d220c3758..000000000 100644
---- a/web/client/api/SLDService.js
-+++ b/web/client/api/SLDService.js
-@@ -199,8 +199,8 @@ const API = {
-      * @returns {string} url to get a classification metadata JSON
-      */
-     getStyleMetadataService: (layer, params, styleService) => {
--        const { baseUrl = '', isStatic = false } = styleService || {};
--        const parts = urlParts(isStatic ? baseUrl : getLayerUrl(layer));
-+        const { baseUrl = '', isStatic = false, datasetScoped = false } = styleService || {};
-+        const parts = urlParts(isStatic || datasetScoped ? baseUrl : getLayerUrl(layer));
-         return url.format(Object.assign(getUrl(parts), {
-             pathname: parts.applicationRootPath + "/rest/sldservice/" + layer.name + "/classify.json",
-             query: params

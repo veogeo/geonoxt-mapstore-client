@@ -31,7 +31,6 @@ for patch_name in \
     mapstore-wfst-schema-location.patch \
     mapstore-static-assets.patch \
     mapstore-core-gsxt-style-rest.patch \
-    mapstore-classification-route.patch \
     mapstore-wfst-namespace-fallback.patch \
     mapstore-wfs-query-url.patch \
     mapstore-style-initialization.patch
