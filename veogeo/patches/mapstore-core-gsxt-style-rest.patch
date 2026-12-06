@@ -95,15 +95,16 @@ diff --git a/web/client/epics/styleeditor.js b/web/client/epics/styleeditor.js
 index ce447fc32..b94f23d14 100644
 --- a/web/client/epics/styleeditor.js
 +++ b/web/client/epics/styleeditor.js
-@@ -61,6 +61,7 @@ import { generateTemporaryStyleId, generateStyleId, STYLE_OWNER_NAME, getNamePar
+@@ -61,6 +61,8 @@ import { generateTemporaryStyleId, generateStyleId, STYLE_OWNER_NAME, getNamePar
  import { updateStyleService } from '../api/StyleEditor';
  import { getDefaultUrl } from '../utils/URLUtils';
  import { resetLayerLegendFilter } from '../utils/FilterUtils';
 +import { getConfigProp } from '../utils/ConfigUtils';
++import { getResourceId, getViewedResourceType } from '@js/selectors/resource';
  
  /*
   * Observable to get code of a style, it works only in edit status
-@@ -253,16 +254,29 @@ export const toggleStyleEditorEpic = (action$, store) =>
+@@ -253,16 +255,30 @@ export const toggleStyleEditorEpic = (action$, store) =>
              if (enabledStyleEditorSelector(state) && isInitialized) return Rx.Observable.empty();
 
              const layer = action.layer || getSelectedLayer(state);
@@ -112,7 +113,8 @@ index ce447fc32..b94f23d14 100644
 -            const geoserverName = findGeoServerName(layer);
 -            if (!geoserverName) {
 +            const { geoserverStyleRestUrl, geoserverUrl } = getConfigProp('geoNodeSettings') || {};
-+            const datasetId = layer.extendedParams?.pk;
++            const resourceDatasetId = getViewedResourceType(state) === 'dataset' ? getResourceId(state) : undefined;
++            const datasetId = resourceDatasetId || layer.extendedParams?.pk;
 +            const layerUrl = getDefaultUrl(layer.url) || '';
 +            const geoserverRoot = (geoserverUrl || '').replace(/\/+$/, '');
 +            const isLocalWms = layer.type === 'wms' && geoserverRoot && layerUrl.startsWith(`${geoserverRoot}/`);
