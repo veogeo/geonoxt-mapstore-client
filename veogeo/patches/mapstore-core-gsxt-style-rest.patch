@@ -172,7 +172,7 @@ index ce447fc32..a48df2bed 100644
  
  /*
   * Observable to get code of a style, it works only in edit status
-@@ -255,14 +257,31 @@ export const toggleStyleEditorEpic = (action$, store) =>
+@@ -255,14 +257,32 @@ export const toggleStyleEditorEpic = (action$, store) =>
              const layer = action.layer || getSelectedLayer(state);
              if (!layer || layer && !layer.url) return Rx.Observable.empty();
  
@@ -185,9 +185,10 @@ index ce447fc32..a48df2bed 100644
 +            const normalizeEndpoint = (url) => (url || '').split(/[?#]/)[0].replace(/\/+$/, '');
 +            const geoserverRoot = normalizeEndpoint(geoserverUrl);
 +            const layerEndpoint = normalizeEndpoint(layerUrl);
-+            const isLocalWms = layer.type === 'wms' && geoserverRoot &&
++            const isResourceDataset = resourceDatasetId !== undefined && resourceDatasetId !== null;
++            const isLocalWms = layer.type?.toLowerCase() === 'wms' && geoserverRoot &&
 +                (layerEndpoint === geoserverRoot || layerEndpoint.startsWith(`${geoserverRoot}/`));
-+            const datasetGateway = datasetId && geoserverStyleRestUrl && isLocalWms
++            const datasetGateway = datasetId && geoserverStyleRestUrl && (isResourceDataset || isLocalWms)
 +                ? `${geoserverStyleRestUrl.replace(/\/+$/, '')}/datasets/${encodeURIComponent(datasetId)}/`
 +                : null;
 +            const geoserverName = datasetGateway ? null : findGeoServerName(layer);
