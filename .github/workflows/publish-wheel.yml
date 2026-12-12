@@ -5,6 +5,7 @@ on:
     branches:
       - cn-vg
     paths:
+      - ".github/workflows/publish-wheel.yml"
       - "veogeo/patches/mapstore-core-gsxt-style-rest.patch"
   workflow_dispatch:
 
