@@ -1,6 +1,11 @@
 name: Publish GeoNode MapStore client wheel
 
 on:
+  push:
+    branches:
+      - cn-vg
+    paths:
+      - "veogeo/patches/mapstore-core-gsxt-style-rest.patch"
   workflow_dispatch:
 
 permissions:
