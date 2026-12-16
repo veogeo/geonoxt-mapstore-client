@@ -55,3 +55,5 @@ generated `static/mapstore/dist/` output as overlay source.
 ## Dataset viewer URLs
 
 The ordered `dataset-3dtiles-cog-detail-url.patch` overlay targets the pinned GeoNode client hook. It preserves the subtype for 3D Tiles and COG viewers, which select their rendering mode from the route. Apply the overlay and run `python3 -m unittest discover -s veogeo/tests` to verify specialized and standard URLs.
+
+The `dataset-3dtiles-skip-2d-zoom.patch` overlay avoids a 2D extent operation for Cesium datasets. The 3D viewer controls its camera. The dataset extent regression tests cover 3D and 2D behavior.

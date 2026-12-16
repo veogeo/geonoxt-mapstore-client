@@ -1,0 +1,60 @@
+diff --git a/geonode_mapstore_client/client/js/epics/gnresource.js b/geonode_mapstore_client/client/js/epics/gnresource.js
+--- a/geonode_mapstore_client/client/js/epics/gnresource.js
++++ b/geonode_mapstore_client/client/js/epics/gnresource.js
+@@ -159,8 +159,8 @@
+ // completes; a small post-delay covers the OL component's own componentDidMount.
+ // The timer is a fallback for the case where the plugin tree is reused and
+ // MAP_PLUGIN_LOAD doesn't re-fire.
+-const fitBoundsAfterMapReady = (action$, extent) =>
+-    extent
++export const fitBoundsAfterMapReady = (action$, extent, subtype) =>
++    extent && subtype !== '3dtiles'
+         ? Observable.race(
+             action$.ofType(MAP_PLUGIN_LOAD).filter(a => a.loaded).take(1).delay(100),
+             Observable.timer(800)
+@@ -317,7 +317,7 @@
+                             )
+                         ),
+                         ...(shouldBrowseData && !isNewLoad ? [Observable.of(browseData(newLayer))] : []),
+-                        fitBoundsAfterMapReady(options.action$, extent)
++                        fitBoundsAfterMapReady(options.action$, extent, subtype)
+                     );
+                 });
+         }
+@@ -410,7 +410,7 @@
+                             // see fitBoundsAfterMapReady comment.
+                             loadingResourceConfig(false)
+                         ),
+-                        fitBoundsAfterMapReady(options.action$, extent)
++                        fitBoundsAfterMapReady(options.action$, extent, quryDatasetSubtype)
+                     );
+                 });
+         }
+diff --git a/geonode_mapstore_client/client/js/epics/__tests__/dataset-extent-test.js b/geonode_mapstore_client/client/js/epics/__tests__/dataset-extent-test.js
+new file mode 100644
+--- /dev/null
++++ b/geonode_mapstore_client/client/js/epics/__tests__/dataset-extent-test.js
+@@ -0,0 +1,23 @@
++import { Subject } from 'rxjs';
++import { MAP_PLUGIN_LOAD, ZOOM_TO_EXTENT } from '@mapstore/framework/actions/map';
++import { fitBoundsAfterMapReady } from '@js/epics/gnresource';
++
++describe('dataset extent fitting', () => {
++    it('does not dispatch a 2D zoom for 3D Tiles', () => {
++        let completed = false;
++        fitBoundsAfterMapReady(new Subject(), [1, 2, 3, 4], '3dtiles').subscribe({
++            next: () => { throw new Error('Unexpected 2D zoom'); },
++            complete: () => { completed = true; }
++        });
++        expect(completed).toBe(true);
++    });
++
++    it('fits a 2D dataset after the map loads', done => {
++        const actions = new Subject();
++        fitBoundsAfterMapReady(actions, [1, 2, 3, 4], 'vector').subscribe(action => {
++            expect(action.type).toBe(ZOOM_TO_EXTENT);
++            done();
++        });
++        actions.next({ type: MAP_PLUGIN_LOAD, loaded: true });
++    });
++});

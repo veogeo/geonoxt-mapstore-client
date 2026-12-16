@@ -25,6 +25,7 @@ cp -R "$overlay_root/src/python/geonode_mapstore_client/noxt/." "$repo_root/geon
 mkdir -p "$repo_root/geonode_mapstore_client/client/js/noxt/oidc"
 cp -R "$overlay_root/src/client/js/noxt/oidc/." "$repo_root/geonode_mapstore_client/client/js/noxt/oidc/"
 apply_patch "$repo_root" "$overlay_root/patches/mapstore-viewer-lifecycle.patch"
+apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-skip-2d-zoom.patch"
 apply_patch "$repo_root" "$overlay_root/patches/gsxt-style-rest-print.patch"
 apply_patch "$repo_root" "$overlay_root/patches/feature-save-notification.patch"
 
