@@ -1,0 +1,1 @@
+The patches apply after the viewer lifecycle and 3D zoom patches. They bound initial 3D zoom and OSM imagery levels, and handle unavailable projections when checking layer extents. Verify the extent projection and dataset extent tests in the wheel workflow and inspect the deployed viewer.

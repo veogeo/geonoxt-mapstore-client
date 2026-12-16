@@ -1,0 +1,12 @@
+--- a/geonode_mapstore_client/client/js/epics/gnresource.js
++++ b/geonode_mapstore_client/client/js/epics/gnresource.js
+@@ -258,6 +258,9 @@
+                     const initialView = extent
+                         ? getApproximateViewForExtent(extent, projection)
+                         : { zoom: DATASET_FALLBACK_ZOOM };
++                    if (subtype === '3dtiles' && Number.isFinite(initialView.zoom)) {
++                        initialView.zoom = Math.min(initialView.zoom, 18);
++                    }
+ 
+                     const shouldBrowseData = hasNoGeometry || page === 'dataset_edit_data_viewer';
+                     // On a new dataset load, browseData can run before ADD_LAYER_AND_DESCRIBE

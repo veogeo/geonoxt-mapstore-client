@@ -1,0 +1,92 @@
+--- a/web/client/utils/CoordinatesUtils.js
++++ b/web/client/utils/CoordinatesUtils.js
+@@ -176,8 +176,12 @@
+ 
+         reproject([parseFloat(bounds.minx), parseFloat(bounds.miny)], projection, 'EPSG:4326'),
+         reproject([parseFloat(bounds.maxx), parseFloat(bounds.maxy)], projection, 'EPSG:4326')
+-    ].reduce((a, b) => [...a, b.x, b.y], [])
++    ].reduce((a, b) => b && a ? [...a, b.x, b.y] : null, [])
+         : [parseFloat(bounds.minx), parseFloat(bounds.miny), parseFloat(bounds.maxx), parseFloat(bounds.maxy)];
++
++    if (!extent) {
++        return null;
++    }
+ 
+     let isWorldView = false;
+     if (projection === 'EPSG:4326') {
+@@ -234,6 +238,9 @@
+  */
+ export const getExtentFromNormalized = (bounds, projection) => {
+     const normalizedXExtent = normalizeExtent(bounds, projection);
++    if (!normalizedXExtent) {
++        return { extent: null, isIDL: false };
++    }
+     const isIDL = normalizedXExtent[2] < normalizedXExtent[0];
+ 
+     if (isIDL) {
+@@ -711,6 +718,10 @@
+ export const getViewportGeometry = (bounds, projection) => {
+     if (head(supportedSplitExtentEPSG.filter(epsg => epsg === projection))) {
+         const {extent, isIDL} = getExtentFromNormalized(bounds, projection);
++
++        if (!extent) {
++            return null;
++        }
+ 
+         const extentToCoordinates = isIDL ? extent : [extent];
+ 
+--- a/web/client/components/map/openlayers/Layer.jsx
++++ b/web/client/components/map/openlayers/Layer.jsx
+@@ -170,10 +170,9 @@
+                 const layerExtent = options && options.bbox && options.bbox.bounds;
+                 const layerExtentCRS = options && options.bbox && options.bbox.crs;
+                 const mapBboxPolygon = mapExtent && reprojectBbox(mapExtent, this.props.srs, 'EPSG:4326');
+-                let layerBboxPolygon = layerExtent && reprojectBbox(
+-                    getExtentFromNormalized(layerExtent, layerExtentCRS || this.props.srs).extent,
+-                    'EPSG:4326'
+-                );
++                const normalizedExtent = layerExtent &&
++                    getExtentFromNormalized(layerExtent, layerExtentCRS || this.props.srs).extent;
++                let layerBboxPolygon = normalizedExtent && reprojectBbox(normalizedExtent, 'EPSG:4326', 'EPSG:4326');
+                 if (layerBboxPolygon && layerBboxPolygon.length === 2 && isArray(layerBboxPolygon[1])) {
+                     layerBboxPolygon = layerBboxPolygon[1];
+                 }
+--- a/web/client/components/map/cesium/plugins/OSMLayer.js
++++ b/web/client/components/map/cesium/plugins/OSMLayer.js
+@@ -11,6 +11,7 @@
+ 
+ Layers.registerType('osm', () => {
+     return new Cesium.OpenStreetMapImageryProvider({
+-        url: 'https://tile.openstreetmap.org/'
++        url: 'https://tile.openstreetmap.org/',
++        maximumLevel: 19
+     });
+ });
+--- a/web/client/components/map/cesium/Map.jsx
++++ b/web/client/components/map/cesium/Map.jsx
+@@ -104,7 +104,7 @@
+     componentDidMount() {
+         const creditContainer = document.querySelector(this.props.mapOptions?.attribution?.container || '#footer-attribution-container');
+         let map = new Cesium.Viewer(this.getDocument().getElementById(this.props.id), Object.assign({
+-            imageryProvider: new Cesium.OpenStreetMapImageryProvider(), // redefining to avoid to use default bing (that queries the bing API without any reason, because baseLayerPicker is false, anyway)
++            imageryProvider: new Cesium.OpenStreetMapImageryProvider({ maximumLevel: 19 }), // redefining to avoid to use default bing (that queries the bing API without any reason, because baseLayerPicker is false, anyway)
+             baseLayerPicker: false,
+             animation: false,
+             fullscreenButton: false,
+--- /dev/null
++++ b/web/client/utils/__tests__/ExtentProjection-test.js
+@@ -0,0 +1,14 @@
++import expect from 'expect';
++import { getExtentFromNormalized } from '../CoordinatesUtils';
++
++describe('extent projection', () => {
++    it('returns no extent when the projection is unavailable', () => {
++        expect(getExtentFromNormalized({ minx: 1, miny: 2, maxx: 3, maxy: 4 }, 'EPSG:2264'))
++            .toEqual({ extent: null, isIDL: false });
++    });
++
++    it('preserves WGS84 bounds', () => {
++        expect(getExtentFromNormalized({ minx: 1, miny: 2, maxx: 3, maxy: 4 }, 'EPSG:4326'))
++            .toEqual({ extent: [1, 2, 3, 4], isIDL: false });
++    });
++});

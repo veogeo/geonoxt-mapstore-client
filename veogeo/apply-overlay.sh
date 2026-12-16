@@ -26,6 +26,7 @@ mkdir -p "$repo_root/geonode_mapstore_client/client/js/noxt/oidc"
 cp -R "$overlay_root/src/client/js/noxt/oidc/." "$repo_root/geonode_mapstore_client/client/js/noxt/oidc/"
 apply_patch "$repo_root" "$overlay_root/patches/mapstore-viewer-lifecycle.patch"
 apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-skip-2d-zoom.patch"
+apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-camera-limit.patch"
 apply_patch "$repo_root" "$overlay_root/patches/gsxt-style-rest-print.patch"
 apply_patch "$repo_root" "$overlay_root/patches/feature-save-notification.patch"
 
@@ -35,6 +36,7 @@ for patch_name in \
     mapstore-core-gsxt-style-rest.patch \
     mapstore-wfst-namespace-fallback.patch \
     mapstore-wfs-query-url.patch \
+    mapstore-extent-and-osm-limits.patch \
     mapstore-style-initialization.patch
 do
     apply_patch "$mapstore_core" "$overlay_root/patches/$patch_name"
