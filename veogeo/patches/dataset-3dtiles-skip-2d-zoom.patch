@@ -34,7 +34,8 @@ diff --git a/geonode_mapstore_client/client/js/epics/__tests__/dataset-extent-te
 new file mode 100644
 --- /dev/null
 +++ b/geonode_mapstore_client/client/js/epics/__tests__/dataset-extent-test.js
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
++import expect from 'expect';
 +import { Subject } from 'rxjs';
 +import { MAP_PLUGIN_LOAD, ZOOM_TO_EXTENT } from '@mapstore/framework/actions/map';
 +import { fitBoundsAfterMapReady } from '@js/epics/gnresource';
