@@ -6,7 +6,9 @@ on:
       - cn-vg
     paths:
       - ".github/workflows/publish-wheel.yml"
-      - "veogeo/patches/mapstore-core-gsxt-style-rest.patch"
+      - "veogeo/patches/**"
+      - "veogeo/tests/**"
+      - "veogeo/apply-overlay.sh"
   workflow_dispatch:
 
 permissions:
@@ -34,6 +36,9 @@ jobs:
 
       - name: Apply GeoNoXT overlay
         run: ./veogeo/apply-overlay.sh
+
+      - name: Verify dataset viewer URLs
+        run: python3 -m unittest discover -s veogeo/tests
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

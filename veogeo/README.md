@@ -51,3 +51,7 @@ stage, commit, push, or update the MapStore2 gitlink. Running the overlay
 materializes patches in the submodule for the build. After local builds or patch
 inspection, restore the submodule worktree so it is clean. Do not commit
 generated `static/mapstore/dist/` output as overlay source.
+
+## Dataset viewer URLs
+
+The ordered `dataset-3dtiles-cog-detail-url.patch` overlay targets the pinned GeoNode client hook. It preserves the subtype for 3D Tiles and COG viewers, which select their rendering mode from the route. Apply the overlay and run `python3 -m unittest discover -s veogeo/tests` to verify specialized and standard URLs.
