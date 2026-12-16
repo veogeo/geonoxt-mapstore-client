@@ -29,6 +29,9 @@ jobs:
       - name: Apply GeoNoXT overlay
         run: ./veogeo/apply-overlay.sh
 
+      - name: Verify dataset viewer URLs
+        run: python3 -m unittest discover -s veogeo/tests
+
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
