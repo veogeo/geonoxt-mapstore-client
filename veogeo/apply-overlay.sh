@@ -40,7 +40,8 @@ for patch_name in \
     mapstore-wfs-query-url.patch \
     mapstore-extent-and-osm-limits.patch \
     mapstore-style-initialization.patch \
-    mapstore-wps-geopackage.patch
+    mapstore-wps-geopackage.patch \
+    mapstore-extra-export-formats.patch
 do
     apply_patch "$mapstore_core" "$overlay_root/patches/$patch_name"
 done

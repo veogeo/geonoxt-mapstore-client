@@ -74,3 +74,11 @@ Target MapStore2 `de200ae0bce68bd24e146e84acd981d48115e5ea`.
 The patches run last in `apply-overlay.sh`. Verify with the existing wheel
 workflow's lint and tests, then inspect the browser's network requests and
 download a GeoPackage from a permitted vector layer.
+
+## Additional WFS export formats
+
+The final MapStore patch adds KMZ and explicit Excel labels to the advertised
+WFS format list and maps KMZ and NetCDF-4 file extensions. NetCDF-4 mapping
+alone does not enable WCS export. The raster dialog still requires a WCS
+integration for NetCDF and COG. Verify against the deployed service after the
+wheel build. Target MapStore2 `de200ae0bce68bd24e146e84acd981d48115e5ea`.

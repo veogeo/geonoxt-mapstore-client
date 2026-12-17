@@ -1,0 +1,49 @@
+--- a/web/client/utils/FileFormatUtils.js
++++ b/web/client/utils/FileFormatUtils.js
+@@ -44,6 +44,12 @@
+ }, {
+     outputFormat: "dxf-zip",
+     extension: "zip"
++}, {
++    outputFormat: "application/vnd.google-earth.kmz",
++    extension: "kmz"
++}, {
++    outputFormat: "application/x-netcdf4",
++    extension: "nc"
+ }, {
+     outputFormat: "application/vnd.google-earth.kml+xml",
+     extension: "kml"
+--- a/web/client/epics/layerdownload.js
++++ b/web/client/epics/layerdownload.js
+@@ -73,6 +73,7 @@
+     "GML2": "GML2",
+     "DXF-ZIP": "DXF-ZIP",
+     "application/vnd.google-earth.kml+xml": "KML",
++    "application/vnd.google-earth.kmz": "KMZ",
+     "OGR-CSV": "OGR-CSV",
+     "OGR-FileGDB": "OGR-GeoDatabase",
+     "application/flatgeobuf": "FlatGeobuf",
+@@ -88,8 +89,8 @@
+     "application/json": "GeoJSON",
+     "csv": "CSV",
+     "application/x-gpkg": "GeoPackage",
+-    "excel": "excel",
+-    "excel2007": "excel2007"
++    "excel": "Excel XLS",
++    "excel2007": "Excel XLSX"
+ };
+ 
+ const { getFeature: getFilterFeature, query, sortBy, propertyName } = requestBuilder({ wfsVersion: "1.1.0" });
+--- a/web/client/utils/__tests__/FileFormatUtils-test.js
++++ b/web/client/utils/__tests__/FileFormatUtils-test.js
+@@ -12,6 +12,10 @@
+ 
+ describe('FileFormatUtils', () => {
+     it('uses the correct extensions for geospatial downloads', () => {
++        expect(getByOutputFormat('application/vnd.google-earth.kmz').extension).toBe('kmz');
++        expect(getByOutputFormat('application/x-netcdf4').extension).toBe('nc');
++        expect(getByOutputFormat('excel').extension).toBe('xls');
++        expect(getByOutputFormat('excel2007').extension).toBe('xlsx');
+         expect(getByOutputFormat('application/geopackage+sqlite3').extension).toBe('gpkg');
+         expect(getByOutputFormat('application/flatgeobuf').extension).toBe('fgb');
+         expect(getByOutputFormat('geoparquet').extension).toBe('parquet');
