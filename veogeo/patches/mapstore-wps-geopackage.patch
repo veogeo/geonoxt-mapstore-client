@@ -10,16 +10,41 @@
          {name: 'application/wfs-collection-1.1', label: 'GML3', type: 'vector', validServices: ['wps']}
 --- a/web/client/utils/FileFormatUtils.js
 +++ b/web/client/utils/FileFormatUtils.js
-@@ -66,6 +66,9 @@
+@@ -66,6 +66,21 @@
      outputFormat: "OGR-FileGDB",
      extension: "gdb"
  }, {
 +    outputFormat: "application/geopackage+sqlite3",
 +    extension: "gpkg"
 +}, {
++    outputFormat: "application/flatgeobuf",
++    extension: "fgb"
++}, {
++    outputFormat: "geoparquet",
++    extension: "parquet"
++}, {
++    outputFormat: "arrow-ipc",
++    extension: "arrow"
++}, {
++    outputFormat: "application/vnd.ogc.fg+json",
++    extension: "json"
++}, {
      outputFormat: "OGR-GPKG",
      extension: "gpkg"
  }, {
+--- a/web/client/epics/layerdownload.js
++++ b/web/client/epics/layerdownload.js
+@@ -75,6 +75,10 @@
+     "application/vnd.google-earth.kml+xml": "KML",
+     "OGR-CSV": "OGR-CSV",
+     "OGR-FileGDB": "OGR-GeoDatabase",
++    "application/flatgeobuf": "FlatGeobuf",
++    "geoparquet": "GeoParquet",
++    "arrow-ipc": "Arrow",
++    "application/vnd.ogc.fg+json": "JSON-FG",
+     "OGR-GPKG": "OGR-GeoPackage",
+     "OGR-KML": "OGR-KML",
+     "OGR-MIF": "OGR-MIF",
 --- a/web/client/observables/wps/download.js
 +++ b/web/client/observables/wps/download.js
 @@ -83,6 +83,8 @@
@@ -33,12 +58,16 @@
          ...(targetCRS ? [processParameter('targetCRS', processData(literalData(targetCRS)))] : []),
 --- a/web/client/utils/__tests__/FileFormatUtils-test.js
 +++ b/web/client/utils/__tests__/FileFormatUtils-test.js
-@@ -11,6 +11,9 @@
+@@ -11,6 +11,13 @@
  
  
  describe('FileFormatUtils', () => {
-+    it('uses the GeoPackage extension', () => {
++    it('uses the correct extensions for geospatial downloads', () => {
 +        expect(getByOutputFormat('application/geopackage+sqlite3').extension).toBe('gpkg');
++        expect(getByOutputFormat('application/flatgeobuf').extension).toBe('fgb');
++        expect(getByOutputFormat('geoparquet').extension).toBe('parquet');
++        expect(getByOutputFormat('arrow-ipc').extension).toBe('arrow');
++        expect(getByOutputFormat('application/vnd.ogc.fg+json').extension).toBe('json');
 +    });
      it('getByOutputFormat custom format', () => {
          const result = getByOutputFormat("TEST-CSV");

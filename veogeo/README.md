@@ -66,8 +66,9 @@ continue to use the existing CORS and proxy policy. The template patch follows
 `gsxt-style-rest-print.patch`; it leaves the dataset-scoped /gsxt routes intact.
 
 The framework patch exposes GeoPackage for WPS downloads using
-`application/geopackage+sqlite3` and requests an unarchived result. The GeoPackage file extension is mapped explicitly. Additional formats remain
-subject to a separate product decision.
+`application/geopackage+sqlite3` and requests an unarchived result. WFS formats
+FlatGeobuf, GeoParquet, Arrow and JSON-FG are shown only when advertised by
+the service. File extensions are mapped explicitly.
 
 Target MapStore2 `de200ae0bce68bd24e146e84acd981d48115e5ea`.
 The patches run last in `apply-overlay.sh`. Verify with the existing wheel
