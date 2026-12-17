@@ -1,0 +1,85 @@
+--- a/web/client/epics/layerdownload.js
++++ b/web/client/epics/layerdownload.js
+@@ -7,6 +7,7 @@
+  */
+ 
+ import Rx from 'rxjs';
++import axios from '../libs/ajax';
+ import { get, isNil, find, pick, toPairs, castArray, isEmpty } from 'lodash';
+ import { saveAs } from 'file-saver';
+ import { v1 as uuidv1 } from 'uuid';
+@@ -302,6 +303,41 @@
+     const timeAttribute = hasTimeDim && currentTime ? (action.downloadOptions?.timeAttribute || 'time') : null;
+     const temporalFilter = buildTemporalFilter({ timeAttribute, currentTime, offsetTime, offsetEnabled });
+     return {isVectorLayer, timeParam, temporalFilter};
++};
++
++// WCS encodes compatible coverage data directly. Resolve the advertised ID
++// instead of assuming how the server spells workspace-qualified identifiers.
++const downloadNetCDFCoverage = ({url, layer, options, timeParam}) => {
++    const endpoint = new URL(url, window.location.href);
++    if (!/\/(ows|wms|wcs)\/?$/i.test(endpoint.pathname)) {
++        throw new Error('Cannot determine the WCS endpoint');
++    }
++    endpoint.pathname = endpoint.pathname.replace(/\/(ows|wms|wcs)\/?$/i, '/wcs');
++    endpoint.search = '';
++    if (options.cropDataSet || timeParam || options.downloadFilteredDataSet) {
++        throw new Error('NetCDF export currently requires the full coverage without filters');
++    }
++    const capabilities = new URL(endpoint);
++    capabilities.search = new URLSearchParams({service: 'WCS', version: '2.0.1', request: 'GetCapabilities'}).toString();
++    return Rx.Observable.fromPromise(axios.get(capabilities.toString())).switchMap(({data}) => {
++        const xml = new DOMParser().parseFromString(data, 'application/xml');
++        const values = name => Array.from(xml.getElementsByTagNameNS('*', name)).map(n => n.textContent.trim());
++        const name = getWFSLayerName(layer);
++        const id = values('CoverageId').find(v => v === name || v === name.replace(':', '__'));
++        if (!id || !values('formatSupported').includes(options.selectedFormat)) {
++            throw new Error('The coverage or NetCDF format is not advertised by WCS');
++        }
++        const params = {service: 'WCS', version: '2.0.1', request: 'GetCoverage', coverageId: id, format: options.selectedFormat};
++        if (options.selectedSrs && options.selectedSrs !== 'native') {
++            const epsg = /^EPSG:(\d+)$/i.exec(options.selectedSrs);
++            if (!epsg) {
++                throw new Error('Unsupported WCS output CRS');
++            }
++            params.outputCrs = 'http://www.opengis.net/def/crs/EPSG/0/' + epsg[1];
++        }
++        endpoint.search = new URLSearchParams(params).toString();
++        return Rx.Observable.fromPromise(axios.get(endpoint.toString(), {responseType: 'blob'}));
++    });
+ };
+ 
+ export const startFeatureExportDownload = (action$, store) =>
+@@ -486,7 +522,21 @@
+                 )));
+         };
+ 
+-        return service === 'wps' ? wpsFlow() : wfsFlow();
++        if (!isVectorLayer && [NETCDF_FORMAT, 'application/x-netcdf4'].includes(action.downloadOptions.selectedFormat)) {
++             return Rx.Observable.defer(() => downloadNetCDFCoverage({
++                 url: action.url, layer, options: action.downloadOptions, timeParam
++             })).map(({data, headers}) => {
++                 if ((headers['content-type'] || '').includes('xml')) {
++                     throw new Error('WCS returned an exception');
++                 }
++                 saveAs(data, getFileName(action));
++                 return onDownloadFinished();
++             }).catch(e => Rx.Observable.of(error({
++                 error: e, title: 'layerdownload.error.title',
++                 message: 'layerdownload.error.invalidOutputFormat', autoDismiss: 5, position: 'tr'
++             }), onDownloadFinished()));
++         }
++         return service === 'wps' ? wpsFlow() : wfsFlow();
+     });
+ 
+ export const closeExportDownload = (action$, store) =>
+--- a/web/client/components/data/download/DownloadDialog.jsx
++++ b/web/client/components/data/download/DownloadDialog.jsx
+@@ -260,6 +260,7 @@
+         {name: 'image/tiff', label: 'TIFF', type: 'raster', validServices: ['wps']},
+         {name: 'application/arcgrid', label: 'ArcGrid', type: 'raster', validServices: ['wps']},
+         {name: NETCDF_FORMAT, label: 'NetCDF', type: 'raster', validServices: ['wps']},
++        {name: 'application/x-netcdf4', label: 'NetCDF-4', type: 'raster', validServices: ['wps']},
+         {name: 'application/json', label: 'GeoJSON', type: 'vector', validServices: ['wps']},
+         {name: 'application/zip', label: 'Shapefile', type: 'vector', validServices: ['wps']},
+         {name: 'application/geopackage+sqlite3', label: 'GeoPackage', type: 'vector', validServices: ['wps']},

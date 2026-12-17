@@ -82,3 +82,11 @@ WFS format list and maps KMZ and NetCDF-4 file extensions. NetCDF-4 mapping
 alone does not enable WCS export. The raster dialog still requires a WCS
 integration for NetCDF and COG. Verify against the deployed service after the
 wheel build. Target MapStore2 `de200ae0bce68bd24e146e84acd981d48115e5ea`.
+
+The subsequent `mapstore-wcs-netcdf.patch` requests NetCDF from WCS 2.0.1,
+resolving the advertised coverage identifier and output format first. It
+supports full coverage exports and requests an EPSG output CRS when selected.
+Spatial, temporal and attribute filters are currently rejected to avoid
+silently exporting an unfiltered coverage. NetCDF-4 needs native support.
+Verify both formats with compatible multidimensional coverages in Actions
+and the deployed browser.
