@@ -29,6 +29,7 @@ apply_patch "$repo_root" "$overlay_root/patches/stable-layer-cache-version.patch
 apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-skip-2d-zoom.patch"
 apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-camera-limit.patch"
 apply_patch "$repo_root" "$overlay_root/patches/gsxt-style-rest-print.patch"
+apply_patch "$repo_root" "$overlay_root/patches/mapstore-direct-geoserver.patch"
 apply_patch "$repo_root" "$overlay_root/patches/feature-save-notification.patch"
 
 for patch_name in \
@@ -38,7 +39,8 @@ for patch_name in \
     mapstore-wfst-namespace-fallback.patch \
     mapstore-wfs-query-url.patch \
     mapstore-extent-and-osm-limits.patch \
-    mapstore-style-initialization.patch
+    mapstore-style-initialization.patch \
+    mapstore-wps-geopackage.patch
 do
     apply_patch "$mapstore_core" "$overlay_root/patches/$patch_name"
 done

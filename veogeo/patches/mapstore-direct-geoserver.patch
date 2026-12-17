@@ -1,0 +1,13 @@
+--- a/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
++++ b/geonode_mapstore_client/templates/geonode-mapstore-client/_geonode_config.html
+@@ -140,7 +140,9 @@
+             ? `^${escapeRegExp(geoServerPublicLocation.replace(/\/+$/, ''))}/(?:[^/?#]+/)*(?:ows|wms|wfs|wcs|wps)/?(?:[?#].*)?$`
+             : null;
+         let isMobile = '{{ request.user_agent.is_mobile }}' === 'True' ? true : false;
+-        let useCORS = geoNodeSettings.USE_CORS || [];
++        // The configured GeoServer supports CORS and receives the OGC Bearer token.
++        const geoServerCorsRoot = geoServerPublicLocation.replace(/\/+$/, '') + '/';
++        let useCORS = [...(geoNodeSettings.USE_CORS || []), ...(geoServerPublicLocation ? [geoServerCorsRoot] : [])];
+         let checkSessionInterval = geoNodeSettings.CHECK_SESSION_INTERVAL || 15 * 60 * 1000; // 15 minutes
+ 
+         const searchServicesPayload =  {{SEARCH_SERVICES_PAYLOAD|safe}};
