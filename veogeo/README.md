@@ -90,3 +90,10 @@ Spatial, temporal and attribute filters are currently rejected to avoid
 silently exporting an unfiltered coverage. NetCDF-4 needs native support.
 Verify both formats with compatible multidimensional coverages in Actions
 and the deployed browser.
+
+The final `mapstore-cog-view-export.patch` offers COG for the current map
+view when a GeoNoXT dataset ID is present. The scoped GeoNoXT endpoint
+requests WCS coverage and encodes it with GDAL. The view is limited to 1024
+pixels on its longest side. A selected EPSG CRS requests reprojection. Requires
+the corresponding GeoNoXT overlay and download permission. Verify the output
+with a COG validator after deploying both components.

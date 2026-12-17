@@ -42,7 +42,8 @@ for patch_name in \
     mapstore-style-initialization.patch \
     mapstore-wps-geopackage.patch \
     mapstore-extra-export-formats.patch \
-    mapstore-wcs-netcdf.patch
+    mapstore-wcs-netcdf.patch \
+    mapstore-cog-view-export.patch
 do
     apply_patch "$mapstore_core" "$overlay_root/patches/$patch_name"
 done

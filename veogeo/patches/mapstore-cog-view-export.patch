@@ -1,0 +1,84 @@
+--- a/web/client/utils/FileFormatUtils.js
++++ b/web/client/utils/FileFormatUtils.js
+@@ -27,6 +27,9 @@
+ export const NETCDF_FORMAT = "application/x-netcdf";
+ 
+ const formats = [{
++    outputFormat: "COG",
++    extension: "tif"
++}, {
+     outputFormat: "shape-zip",
+     extension: "zip"
+ }, {
+--- a/web/client/epics/layerdownload.js
++++ b/web/client/epics/layerdownload.js
+@@ -59,6 +59,7 @@
+ import { referenceOutputExtractor, makeOutputsExtractor, getExecutionStatus  } from '../observables/wps/execute';
+ 
+ import { mergeFiltersToOGC } from '../utils/FilterUtils';
++import { getConfigProp } from '../utils/ConfigUtils';
+ import { getByOutputFormat, NETCDF_FORMAT } from '../utils/FileFormatUtils';
+ import { getLayerTitle, getSearchUrl, getWFSLayerName } from '../utils/LayersUtils';
+ import { bboxToFeatureGeometry } from '../utils/CoordinatesUtils';
+@@ -522,6 +523,41 @@
+                 )));
+         };
+ 
++        if (!isVectorLayer && action.downloadOptions.selectedFormat === 'COG') {
++            return Rx.Observable.defer(() => {
++                const id = layer?.extendedParams?.pk;
++                const bounds = getBboxExtent(mapBbox?.bounds);
++                const crs = mapBbox?.crs;
++                const base = getConfigProp('geoNodeSettings')?.geonodeUrl;
++                if (!id || !base || !crs || bounds.some(v => !Number.isFinite(Number(v))) || timeParam) {
++                    throw new Error('A dataset and a two-dimensional map view are required');
++                }
++                const url = new URL('gsxt/datasets/' + encodeURIComponent(id) + '/cog', base.replace(/\/?$/, '/'));
++                const outputCrs = action.downloadOptions.selectedSrs && action.downloadOptions.selectedSrs !== 'native'
++                    ? action.downloadOptions.selectedSrs : crs;
++                const dx = bounds[2] - bounds[0];
++                const dy = bounds[3] - bounds[1];
++                if (!(dx > 0 && dy > 0)) {
++                    throw new Error('Invalid map bounds');
++                }
++                const scale = 1024 / Math.max(dx, dy);
++                const params = {
++                    bbox: bounds.join(','), crs, outputCrs,
++                    width: Math.max(1, Math.round(dx * scale)),
++                    height: Math.max(1, Math.round(dy * scale))
++                };
++                return Rx.Observable.fromPromise(axios.get(url.toString(), {params, responseType: 'blob'}));
++            }).map(({data, headers}) => {
++                if (!(headers['content-type'] || '').includes('tiff')) {
++                    throw new Error('COG export failed');
++                }
++                saveAs(data, getFileName(action));
++                return onDownloadFinished();
++            }).catch(e => Rx.Observable.of(error({
++                error: e, title: 'layerdownload.error.title',
++                message: 'layerdownload.error.invalidOutputFormat', autoDismiss: 5, position: 'tr'
++            }), onDownloadFinished()));
++        }
+         if (!isVectorLayer && [NETCDF_FORMAT, 'application/x-netcdf4'].includes(action.downloadOptions.selectedFormat)) {
+              return Rx.Observable.defer(() => downloadNetCDFCoverage({
+                  url: action.url, layer, options: action.downloadOptions, timeParam
+--- a/web/client/components/data/download/DownloadDialog.jsx
++++ b/web/client/components/data/download/DownloadDialog.jsx
+@@ -139,7 +139,8 @@
+         onExport(selectedLayer?.url, filterObj, Object.assign({}, downloadOptions, {selectedSrs}, {propertyName}));
+     };
+ 
+-    const findValidFormats  = fmt => formats.filter(({validServices, type = 'vector'}) =>
++    const findValidFormats  = fmt => formats.filter(({name, validServices, type = 'vector'}) =>
++        (name !== 'COG' || !!selectedLayer?.extendedParams?.pk) &&
+         (!validServices || findIndex(validServices, x => x === fmt) > -1) &&
+             (type === 'vector' && selectedLayer?.search?.url || type === 'raster' && !selectedLayer?.search?.url));
+ 
+@@ -258,6 +259,7 @@
+     wfsFormats: [],
+     formats: [
+         {name: 'image/tiff', label: 'TIFF', type: 'raster', validServices: ['wps']},
++        {name: 'COG', label: 'COG (vista actual)', type: 'raster', validServices: ['wps']},
+         {name: 'application/arcgrid', label: 'ArcGrid', type: 'raster', validServices: ['wps']},
+         {name: NETCDF_FORMAT, label: 'NetCDF', type: 'raster', validServices: ['wps']},
+         {name: 'application/x-netcdf4', label: 'NetCDF-4', type: 'raster', validServices: ['wps']},
