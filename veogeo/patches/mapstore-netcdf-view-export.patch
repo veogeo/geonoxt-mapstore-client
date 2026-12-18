@@ -1,0 +1,75 @@
+--- a/web/client/epics/layerdownload.js
++++ b/web/client/epics/layerdownload.js
+@@ -523,7 +523,7 @@
+                 )));
+         };
+ 
+-        if (!isVectorLayer && action.downloadOptions.selectedFormat === 'COG') {
++        if (!isVectorLayer && ['COG', 'NETCDF_VIEW', 'NETCDF4_VIEW'].includes(action.downloadOptions.selectedFormat)) {
+             return Rx.Observable.defer(() => {
+                 const id = layer?.extendedParams?.pk;
+                 const bounds = getBboxExtent(mapBbox?.bounds);
+@@ -532,7 +532,9 @@
+                 if (!id || !base || !crs || bounds.some(v => !Number.isFinite(Number(v))) || timeParam) {
+                     throw new Error('A dataset and a two-dimensional map view are required');
+                 }
+-                const url = new URL('gsxt/datasets/' + encodeURIComponent(id) + '/cog', base.replace(/\/?$/, '/'));
++                const format = action.downloadOptions.selectedFormat;
++                const route = format === 'COG' ? 'cog' : 'netcdf';
++                const url = new URL('gsxt/datasets/' + encodeURIComponent(id) + '/' + route, base.replace(/\/?$/, '/'));
+                 const outputCrs = action.downloadOptions.selectedSrs && action.downloadOptions.selectedSrs !== 'native'
+                     ? action.downloadOptions.selectedSrs : crs;
+                 const dx = bounds[2] - bounds[0];
+@@ -542,14 +544,15 @@
+                 }
+                 const scale = 1024 / Math.max(dx, dy);
+                 const params = {
++                    ...(format === 'COG' ? {} : {version: format === 'NETCDF4_VIEW' ? '4' : 'classic'}),
+                     bbox: bounds.join(','), crs, outputCrs,
+                     width: Math.max(1, Math.round(dx * scale)),
+                     height: Math.max(1, Math.round(dy * scale))
+                 };
+                 return Rx.Observable.fromPromise(axios.get(url.toString(), {params, responseType: 'blob'}));
+             }).map(({data, headers}) => {
+-                if (!(headers['content-type'] || '').includes('tiff')) {
+-                    throw new Error('COG export failed');
++                if (!/(tiff|netcdf)/i.test(headers['content-type'] || '')) {
++                    throw new Error('Raster export failed');
+                 }
+                 saveAs(data, getFileName(action));
+                 return onDownloadFinished();
+--- a/web/client/components/data/download/DownloadDialog.jsx
++++ b/web/client/components/data/download/DownloadDialog.jsx
+@@ -140,7 +140,7 @@
+     };
+ 
+     const findValidFormats  = fmt => formats.filter(({name, validServices, type = 'vector'}) =>
+-        (name !== 'COG' || !!selectedLayer?.extendedParams?.pk) &&
++        (!['COG', 'NETCDF_VIEW', 'NETCDF4_VIEW'].includes(name) || !!selectedLayer?.extendedParams?.pk) &&
+         (!validServices || findIndex(validServices, x => x === fmt) > -1) &&
+             (type === 'vector' && selectedLayer?.search?.url || type === 'raster' && !selectedLayer?.search?.url));
+ 
+@@ -260,6 +260,8 @@
+     formats: [
+         {name: 'image/tiff', label: 'TIFF', type: 'raster', validServices: ['wps']},
+         {name: 'COG', label: 'COG (vista actual)', type: 'raster', validServices: ['wps']},
++        {name: 'NETCDF_VIEW', label: 'NetCDF (vista actual)', type: 'raster', validServices: ['wps']},
++        {name: 'NETCDF4_VIEW', label: 'NetCDF-4 (vista actual)', type: 'raster', validServices: ['wps']},
+         {name: 'application/arcgrid', label: 'ArcGrid', type: 'raster', validServices: ['wps']},
+         {name: NETCDF_FORMAT, label: 'NetCDF', type: 'raster', validServices: ['wps']},
+         {name: 'application/x-netcdf4', label: 'NetCDF-4', type: 'raster', validServices: ['wps']},
+--- a/web/client/utils/FileFormatUtils.js
++++ b/web/client/utils/FileFormatUtils.js
+@@ -27,6 +27,12 @@
+ export const NETCDF_FORMAT = "application/x-netcdf";
+ 
+ const formats = [{
++    outputFormat: "NETCDF_VIEW",
++    extension: "nc"
++}, {
++    outputFormat: "NETCDF4_VIEW",
++    extension: "nc"
++}, {
+     outputFormat: "COG",
+     extension: "tif"
+ }, {
