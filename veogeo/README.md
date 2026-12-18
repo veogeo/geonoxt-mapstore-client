@@ -97,3 +97,15 @@ requests WCS coverage and encodes it with GDAL. The view is limited to 1024
 pixels on its longest side. A selected EPSG CRS requests reprojection. Requires
 the corresponding GeoNoXT overlay and download permission. Verify the output
 with a COG validator after deploying both components.
+
+## Advertised vector downloads
+
+The final `mapstore-advertised-vector-downloads.patch` targets MapStore2
+`de200ae0bce68bd24e146e84acd981d48115e5ea` after the NetCDF view patch.
+The dialog previously preferred WPS for vector layers, hiding WFS outputs.
+It now defaults to WFS when available and lists only formats advertised by
+GetFeature. GeoPackage remains available through WPS Download when its
+processes are present. The service selector retains the WPS alternatives.
+File extensions are explicit for MIME-type aliases. Verify the materialized
+overlay and the published wheel workflow, then inspect the menu without
+starting a download. Large WFS exports can still time out.

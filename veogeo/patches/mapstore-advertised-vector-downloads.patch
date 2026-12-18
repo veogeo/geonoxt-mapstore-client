@@ -1,0 +1,119 @@
+--- a/web/client/components/data/download/DownloadDialog.jsx
++++ b/web/client/components/data/download/DownloadDialog.jsx
+@@ -84,7 +84,7 @@
+ 
+     const [showLoader, setShowLoader] = useState(false);
+ 
+-    const checkWPSAvailability = (layerToCheck, selectedService) => {
++    const checkWPSAvailability = (layerToCheck) => {
+         setShowLoader(true);
+ 
+         describeProcess(layerToCheck.url, 'gs:DownloadEstimator,gs:Download')
+@@ -100,13 +100,13 @@
+ 
+                 const isWpsAvailable = findIndex(ids, x => x === 'gs:DownloadEstimator') > -1 && findIndex(ids, x => x === 'gs:Download') > -1;
+                 const isWfsAvailable = layerToCheck.search?.url;
+-                const shouldSelectWps = isWpsAvailable && (selectedService === 'wps' || !isWfsAvailable);
++                const shouldSelectWps = isWpsAvailable && !isWfsAvailable;
+ 
+                 // eslint-disable-next-line no-console
+                 // console.log('describeProcess', isWfsAvailable, isWpsAvailable, xmlObj);
+ 
+                 onSetService(shouldSelectWps ? 'wps' : 'wfs');
+-                onSetWPSAvailability(shouldSelectWps);
++                onSetWPSAvailability(isWpsAvailable);
+             })
+             .catch(() => {
+                 onSetService('wfs');
+@@ -124,7 +124,7 @@
+             // if (selectedLayer.type === 'wms') {
+             // condition added only after this review:
+             // https://github.com/geosolutions-it/MapStore2/pull/6204/commits/7dfb575983cea4d5a3c36de5cdfb19a0141bd74d
+-            checkWPSAvailability(selectedLayer, defaultSelectedService);
++            checkWPSAvailability(selectedLayer);
+             // }
+         }
+     }, [enabled, selectedLayer, defaultSelectedService]); // equivalent componentDidUpdate
+@@ -151,7 +151,11 @@
+         wfsFormats;
+     const wfsAvailable = Boolean(selectedLayer?.search?.url);
+     const hasTime = !!find(selectedLayer?.dimensions || [], { name: "time" });
+-    const baseFormatsAvailable = service === 'wfs' ? wfsFormatsList : validWPSFormats;
++    // GeoPackage uses WPS Download; the other vector formats use advertised WFS outputs.
++    const gpkg = wpsAvailable && Boolean(selectedLayer?.search?.url)
++        ? validWPSFormats.find(f => f.name === 'application/geopackage+sqlite3') : null;
++    const baseFormatsAvailable = service === 'wfs'
++        ? [...wfsFormatsList, ...(gpkg ? [gpkg] : [])] : validWPSFormats;
+     const isVector = selectedLayer?.search?.url;
+     const formatsAvailable = isVector ? baseFormatsAvailable : filterFormatsByTimeState(baseFormatsAvailable, hasTime, isRangeEnabled);
+ 
+--- a/web/client/epics/layerdownload.js
++++ b/web/client/epics/layerdownload.js
+@@ -8,7 +8,7 @@
+ 
+ import Rx from 'rxjs';
+ import axios from '../libs/ajax';
+-import { get, isNil, find, pick, toPairs, castArray, isEmpty } from 'lodash';
++import { get, isNil, find, toPairs, castArray, isEmpty } from 'lodash';
+ import { saveAs } from 'file-saver';
+ import { v1 as uuidv1 } from 'uuid';
+ import { LOCATION_CHANGE } from 'connected-react-router';
+@@ -73,7 +73,11 @@
+ const DOWNLOAD_FORMATS_LOOKUP = {
+     "gml3": "GML3.1",
+     "GML2": "GML2",
++    "DXF": "DXF",
+     "DXF-ZIP": "DXF-ZIP",
++    "application/geo+json": "GeoJSON",
++    "application/vnd.apache.arrow.stream": "Arrow IPC",
++    "application/vnd.apache.parquet": "GeoParquet",
+     "application/vnd.google-earth.kml+xml": "KML",
+     "application/vnd.google-earth.kmz": "KMZ",
+     "OGR-CSV": "OGR-CSV",
+@@ -105,9 +109,12 @@
+     const operation = get(data, "WFS_Capabilities.OperationsMetadata.Operation");
+     const getFeature = find(operation, function(o) { return o.name === 'GetFeature'; });
+     const parameter = get(getFeature, "Parameter");
+-    const outputFormatValue = find(parameter, function(o) { return o.name === 'outputFormat'; }).Value;
+-    const pickedObj = pick(DOWNLOAD_FORMATS_LOOKUP, outputFormatValue);
+-    return toPairs(pickedObj).map(([prop, value]) => ({ name: prop, label: value }));
++    const outputFormatValue = get(find(parameter, o => o.name === 'outputFormat'), 'Value', []);
++    const advertised = castArray(outputFormatValue).filter(v => typeof v === 'string');
++    return toPairs(DOWNLOAD_FORMATS_LOOKUP).reduce((formats, [name, label]) => {
++        const match = advertised.find(v => v.toLowerCase() === name.toLowerCase());
++        return match ? [...formats, {name: match, label}] : formats;
++    }, []);
+ };
+ 
+ const getWFSFeature = ({ url, filterObj = {}, layerFilter, layer, viewportFilter, temporalFilter, downloadOptions = {}, options } = {}) => {
+@@ -575,7 +582,8 @@
+                  message: 'layerdownload.error.invalidOutputFormat', autoDismiss: 5, position: 'tr'
+              }), onDownloadFinished()));
+          }
+-         return service === 'wps' ? wpsFlow() : wfsFlow();
++         return service === 'wps' || action.downloadOptions.selectedFormat === 'application/geopackage+sqlite3'
++            ? wpsFlow() : wfsFlow();
+     });
+ 
+ export const closeExportDownload = (action$, store) =>
+--- a/web/client/utils/FileFormatUtils.js
++++ b/web/client/utils/FileFormatUtils.js
+@@ -27,6 +27,18 @@
+ export const NETCDF_FORMAT = "application/x-netcdf";
+ 
+ const formats = [{
++    outputFormat: "application/geo+json",
++    extension: "geojson"
++}, {
++    outputFormat: "application/vnd.apache.arrow.stream",
++    extension: "arrow"
++}, {
++    outputFormat: "application/vnd.apache.parquet",
++    extension: "parquet"
++}, {
++    outputFormat: "DXF",
++    extension: "dxf"
++}, {
+     outputFormat: "NETCDF_VIEW",
+     extension: "nc"
+ }, {
