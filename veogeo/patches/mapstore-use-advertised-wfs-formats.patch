@@ -1,0 +1,12 @@
+--- a/web/client/components/data/download/DownloadDialog.jsx
++++ b/web/client/components/data/download/DownloadDialog.jsx
+@@ -145,7 +145,5 @@
+ 
+-    const validWFSFormats = findValidFormats('wfs');
+     const validWPSFormats = findValidFormats('wps');
+-    const wfsFormatsList = validWFSFormats.length > 0 ?
+-        validWFSFormats.filter(f => wfsFormats.find(wfsF => wfsF.name.toLowerCase() === f.name.toLowerCase())) :
+-        wfsFormats;
++    // WFS formats are already filtered against the GetFeature capabilities.
++    const wfsFormatsList = wfsFormats;
+     const wfsAvailable = Boolean(selectedLayer?.search?.url);
