@@ -17,6 +17,6 @@ jobs:
       - name: Materialize overlays in isolated runner
         run: |
           ./veogeo/apply-overlay.sh
-          rg 'build=' geonode_mapstore_client/templatetags/client_version.py
-          rg 'const touch' geonode_mapstore_client/client/MapStore2/web/client/components/catalog/resources/ResourceCard.jsx
-          rg 'Touch devices have no persistent hover' geonode_mapstore_client/client/MapStore2/web/client/themes/default/less/resources-catalog/_resource-card.less
+          grep -q 'build=' geonode_mapstore_client/templatetags/client_version.py
+          grep -q 'const touch' geonode_mapstore_client/client/MapStore2/web/client/components/catalog/resources/ResourceCard.jsx
+          grep -q 'Touch devices have no persistent hover' geonode_mapstore_client/client/MapStore2/web/client/themes/default/less/resources-catalog/_resource-card.less
