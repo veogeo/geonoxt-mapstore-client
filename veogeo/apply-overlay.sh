@@ -45,7 +45,8 @@ for patch_name in \
     mapstore-wcs-netcdf.patch \
     mapstore-cog-view-export.patch \
     mapstore-netcdf-view-export.patch \
-    mapstore-advertised-vector-downloads.patch
+    mapstore-advertised-vector-downloads.patch \
+    mapstore-use-advertised-wfs-formats.patch
 do
     apply_patch "$mapstore_core" "$overlay_root/patches/$patch_name"
 done

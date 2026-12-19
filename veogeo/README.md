@@ -109,3 +109,10 @@ processes are present. The service selector retains the WPS alternatives.
 File extensions are explicit for MIME-type aliases. Verify the materialized
 overlay and the published wheel workflow, then inspect the menu without
 starting a download. Large WFS exports can still time out.
+
+After the advertised vector patch, `mapstore-use-advertised-wfs-formats.patch`
+prevents the dialog from intersecting WFS capabilities with the WPS format
+list. This previously hid WFS formats when GeoPackage was available.
+Target MapStore2 `de200ae0bce68bd24e146e84acd981d48115e5ea`. Verify the wheel
+build in Actions and check the deployed export dialog against WFS capabilities
+without downloading data. GeoPackage still uses WPS.
