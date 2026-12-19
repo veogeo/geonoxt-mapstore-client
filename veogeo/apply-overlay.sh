@@ -50,3 +50,8 @@ for patch_name in \
 do
     apply_patch "$mapstore_core" "$overlay_root/patches/$patch_name"
 done
+
+# Version deployed entry points and avoid hover interception on touch devices.
+apply_patch "$repo_root" "$overlay_root/patches/client-build-cache-version.patch"
+apply_patch "$mapstore_core" "$overlay_root/patches/catalogue-touch-link.patch"
+apply_patch "$mapstore_core" "$overlay_root/patches/catalogue-touch-style.patch"

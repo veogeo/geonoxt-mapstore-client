@@ -1,0 +1,27 @@
+--- a/web/client/components/catalog/resources/ResourceCard.jsx
++++ b/web/client/components/catalog/resources/ResourceCard.jsx
+@@ -81,6 +81,7 @@
+     target,
+     ...props
+ }) => {
++    const touch = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+     const showViewerLink = !!(!readOnly && viewerUrl);
+     const status = getResourceStatus(resource);
+ 
+@@ -98,7 +99,7 @@
+             column
+             classNames={[
+                 '_relative',
+-                '_interactive',
++                ...(!touch ? ['_interactive'] : []),
+                 ...(active ? ['_active'] : []),
+                 ...cardClassNames
+             ]}
+@@ -109,6 +110,7 @@
+                 <a
+                     className="_absolute _fill"
+                     href={viewerUrl}
++                    onClick={event => { if (touch) { event.stopPropagation(); } }}
+                     {...target && {target}}
+                 />
+             ) : null}
