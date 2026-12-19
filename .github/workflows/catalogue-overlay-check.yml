@@ -1,0 +1,22 @@
+name: Check catalogue overlay
+on:
+  pull_request:
+    branches: [cn-vg]
+    paths:
+      - veogeo/**
+      - .github/workflows/catalogue-overlay-check.yml
+permissions:
+  contents: read
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Materialize overlays in isolated runner
+        run: |
+          ./veogeo/apply-overlay.sh
+          grep -q 'build=' geonode_mapstore_client/templatetags/client_version.py
+          grep -q 'const touch' geonode_mapstore_client/client/MapStore2/web/client/components/catalog/resources/ResourceCard.jsx
+          grep -q 'Touch devices have no persistent hover' geonode_mapstore_client/client/MapStore2/web/client/themes/default/less/resources-catalog/_resource-card.less

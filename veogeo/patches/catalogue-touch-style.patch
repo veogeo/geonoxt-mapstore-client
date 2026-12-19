@@ -1,0 +1,16 @@
+--- a/web/client/themes/default/less/resources-catalog/_resource-card.less
++++ b/web/client/themes/default/less/resources-catalog/_resource-card.less
+@@ -1,3 +1,13 @@
++// Touch devices have no persistent hover. Keep actions visible from the start.
++@media (hover: none), (pointer: coarse) {
++    .ms-resource-card-type-grid, .ms-resource-card-type-list {
++        .ms-resource-card-action-buttons .dropdown:not(.open) {
++            opacity: 1;
++            transition: none;
++        }
++    }
++}
++
+ 
+ // **************
+ // Theme
