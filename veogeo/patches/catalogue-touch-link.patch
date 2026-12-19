@@ -1,14 +1,30 @@
 --- a/web/client/components/catalog/resources/ResourceCard.jsx
 +++ b/web/client/components/catalog/resources/ResourceCard.jsx
-@@ -81,6 +81,7 @@
+@@ -81,6 +81,23 @@
      target,
      ...props
  }) => {
 +    const touch = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none), (pointer: coarse)').matches;
++    const touchType = resource?.resource_type;
++    const catalogueUrl = resource?.pk && ['dataset', 'document', 'map', 'geostory', 'dashboard'].includes(touchType)
++        ? `/catalogue/#/${touchType}/${resource.pk}` : undefined;
++    const touchUrl = viewerUrl || resource?.detail_url || catalogueUrl;
++    const openTouchResource = event => {
++        if (!touch || readOnly || !touchUrl || event.target.closest('button,input,select,textarea,[role="button"]')) {
++            return;
++        }
++        const link = event.target.closest('a[href]');
++        if (link && link.getAttribute('href') !== '#') {
++            return;
++        }
++        event.preventDefault();
++        event.stopPropagation();
++        window.location.assign(touchUrl);
++    };
      const showViewerLink = !!(!readOnly && viewerUrl);
      const status = getResourceStatus(resource);
  
-@@ -98,7 +99,7 @@
+@@ -98,17 +115,19 @@
              column
              classNames={[
                  '_relative',
@@ -17,7 +33,11 @@
                  ...(active ? ['_active'] : []),
                  ...cardClassNames
              ]}
-@@ -109,6 +110,7 @@
+             {...tooltipProps}
+             {...props}
++            onClickCapture={openTouchResource}
+         >
+             {showViewerLink ? (
                  <a
                      className="_absolute _fill"
                      href={viewerUrl}
