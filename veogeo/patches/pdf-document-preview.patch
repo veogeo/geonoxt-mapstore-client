@@ -1,6 +1,6 @@
 --- a/geonode_mapstore_client/client/js/components/MediaViewer/PdfViewer.jsx
 +++ b/geonode_mapstore_client/client/js/components/MediaViewer/PdfViewer.jsx
-@@ -1,58 +1,98 @@
+@@ -1,58 +1,100 @@
 -import React, { useState, useEffect } from 'react';
 +import React, { useState, useEffect, useRef } from 'react';
 +import { Document, Page, pdfjs } from 'react-pdf';
@@ -59,18 +59,20 @@
 +
 +    useEffect(() => {
 +        const element = container.current;
-+        if (!element) {
-+            return undefined;
++        let cleanup = () => undefined;
++        if (element) {
++            const resize = () => setWidth(Math.max(1, Math.min(1000, element.clientWidth - 24)));
++            resize();
++            if (typeof ResizeObserver === 'undefined') {
++                window.addEventListener('resize', resize);
++                cleanup = () => window.removeEventListener('resize', resize);
++            } else {
++                const observer = new ResizeObserver(resize);
++                observer.observe(element);
++                cleanup = () => observer.disconnect();
++            }
 +        }
-+        const resize = () => setWidth(Math.max(1, Math.min(1000, element.clientWidth - 24)));
-+        resize();
-+        if (typeof ResizeObserver === 'undefined') {
-+            window.addEventListener('resize', resize);
-+            return () => window.removeEventListener('resize', resize);
-+        }
-+        const observer = new ResizeObserver(resize);
-+        observer.observe(element);
-+        return () => observer.disconnect();
++        return cleanup;
 +    }, []);
 +
      return (
