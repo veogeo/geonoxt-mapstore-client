@@ -1,0 +1,12 @@
+--- a/geonode_mapstore_client/client/package.json
++++ b/geonode_mapstore_client/client/package.json
+@@ -110,5 +110,9 @@
+     "react-intl": "2.3.0",
+     "react-router-dom": "4.1.1",
+     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
++  },
++  "overrides": {
++    "tar": "8.1.10",
++    "underscore": "1.13.8"
+   }
+ }

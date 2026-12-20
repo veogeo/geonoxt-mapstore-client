@@ -1,0 +1,11 @@
+--- a/package.json
++++ b/package.json
+@@ -118,7 +118,7 @@
+     "@googlemaps/js-api-loader": "1.12.9",
+     "@mapbox/geojsonhint": "3.3.0",
+     "@mapbox/togeojson": "0.16.2",
+-    "@mapstore/patcher": "https://github.com/geosolutions-it/Patcher/tarball/master",
++    "@mapstore/patcher": "https://github.com/geosolutions-it/Patcher/tarball/34c9e799affd0f37875b6f9968d2b5a96ce5688a",
+     "@math.gl/geoid": "4.1.0",
+     "@panoramax/web-viewer": "4.2.0",
+     "@turf/along": "6.5.0",

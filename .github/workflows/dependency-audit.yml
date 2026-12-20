@@ -1,0 +1,62 @@
+name: Audit pinned MapStore dependencies
+
+on:
+  pull_request:
+    branches: [cn-vg]
+    paths:
+      - '.github/workflows/dependency-audit.yml'
+      - '.github/workflows/publish-wheel.yml'
+      - 'geonode_mapstore_client/client/package.json'
+      - 'geonode_mapstore_client/client/MapStore2'
+      - 'veogeo/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify MapStore2 source
+        run: test "$(git -C geonode_mapstore_client/client/MapStore2 rev-parse HEAD)" = de200ae0bce68bd24e146e84acd981d48115e5ea
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          registry-url: 'https://registry.npmjs.org/'
+      - name: Apply maintained overlay and audited lock
+        run: ./veogeo/apply-overlay.sh
+      - name: Audit pinned production and complete trees
+        working-directory: geonode_mapstore_client/client
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/mapstore-audit"
+          npm audit --package-lock-only --json --omit=dev --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/mapstore-audit/production.json" || true
+          npm audit --package-lock-only --json --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/mapstore-audit/all.json" || true
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP']) / 'mapstore-audit'
+          for name in ('production', 'all'):
+              report = json.loads((root / (name + '.json')).read_text())
+              if 'error' in report or 'vulnerabilities' not in report:
+                  raise SystemExit('npm audit failed for ' + name)
+              print(name, report['metadata']['vulnerabilities'])
+              if name == 'production' and report['metadata']['vulnerabilities']['critical']:
+                  raise SystemExit('Critical production advisories remain')
+          PY
+      - name: Test the pinned dependency tree
+        working-directory: geonode_mapstore_client/client
+        run: |
+          npm ci --registry=https://registry.npmjs.org/
+          npm run lint:ci
+          npm test
+          npm run compile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mapstore-dependency-audit
+          path: ${{ runner.temp }}/mapstore-audit/
+          retention-days: 14
