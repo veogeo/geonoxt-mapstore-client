@@ -72,3 +72,6 @@ PY
 
 # Disable PDF.js evaluation when previewing print output.
 apply_patch "$mapstore_core" "$overlay_root/patches/pdf-preview-no-eval.patch"
+
+# Render PDF documents with PDF.js and disable content evaluation.
+apply_patch "$repo_root" "$overlay_root/patches/pdf-document-preview.patch"
