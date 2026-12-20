@@ -40,7 +40,7 @@
      "OGR-FileGDB": "OGR-GeoDatabase",
 +    "application/flatgeobuf": "FlatGeobuf",
 +    "geoparquet": "GeoParquet",
-+    "arrow-ipc": "Arrow",
++    "arrow-ipc": "Arrow IPC",
 +    "application/vnd.ogc.fg+json": "JSON-FG",
      "OGR-GPKG": "OGR-GeoPackage",
      "OGR-KML": "OGR-KML",
