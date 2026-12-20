@@ -26,6 +26,8 @@ jobs:
         with:
           node-version: '24.24.0'
           registry-url: 'https://registry.npmjs.org/'
+      - name: Apply maintained GeoNoXT overlay
+        run: ./veogeo/apply-overlay.sh
       - name: Resolve dependency metadata without running scripts
         working-directory: geonode_mapstore_client/client
         run: npm install --package-lock-only --ignore-scripts --no-audit --registry=https://registry.npmjs.org/
@@ -68,6 +70,35 @@ jobs:
           print("candidate production", report["metadata"]["vulnerabilities"])
           print("remaining critical", [k for k, v in report["vulnerabilities"].items() if v["severity"] == "critical"])
           PY
+      - name: Evaluate transitive overrides without changing release inputs
+        working-directory: geonode_mapstore_client/client
+        run: |
+          set -eu
+          tar=$(npm view tar version --registry=https://registry.npmjs.org/)
+          underscore=$(npm view underscore version --registry=https://registry.npmjs.org/)
+          echo "Trial versions tar=$tar underscore=$underscore"
+          npm pkg set "overrides.tar=$tar" "overrides.underscore=$underscore"
+          npm install --package-lock-only --ignore-scripts --no-audit --registry=https://registry.npmjs.org/
+          npm audit --package-lock-only --json --omit=dev --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/mapstore-audit/override-production.json" || true
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "mapstore-audit/override-production.json").read_text())
+          if "error" in report or "vulnerabilities" not in report:
+              raise SystemExit("Override audit failed")
+          print("override production", report["metadata"]["vulnerabilities"])
+          print("remaining critical", [k for k, v in report["vulnerabilities"].items() if v["severity"] == "critical"])
+          PY
+          cp "$RUNNER_TEMP/mapstore-audit/package.json" package.json
+          cp "$RUNNER_TEMP/mapstore-audit/package-lock.json" package-lock.json
+      - name: Test client with the pinned SheetJS source
+        working-directory: geonode_mapstore_client/client
+        run: |
+          set -eu
+          npm ci --registry=https://registry.npmjs.org/
+          npm run lint:ci
+          npm test
+          npm run compile
       - uses: actions/upload-artifact@v4
         with:
           name: mapstore-dependency-audit

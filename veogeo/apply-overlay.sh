@@ -55,3 +55,6 @@ done
 apply_patch "$repo_root" "$overlay_root/patches/client-build-cache-version.patch"
 apply_patch "$mapstore_core" "$overlay_root/patches/catalogue-touch-link.patch"
 apply_patch "$mapstore_core" "$overlay_root/patches/catalogue-touch-style.patch"
+
+# Replace the vulnerable SheetJS npm release with the pinned upstream tarball.
+apply_patch "$repo_root" "$overlay_root/patches/sheetjs-security-update.patch"

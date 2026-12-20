@@ -7,3 +7,10 @@ The artifact contains the resolved lockfile and separate production and full
 audit reports. A fresh resolution can differ from the published wheel because
 the client does not track a lockfile. Review each advisory's dependency path,
 runtime reachability and compatible upgrade before changing the build inputs.
+
+The overlay pins SheetJS 0.20.3 from the official
+https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz distribution.
+The previous npm 0.18.5 release triggered the two SheetJS advisories.
+The workflow tests the patched client and evaluates compatible fixes and
+temporary transitive overrides separately. The trials do not change release
+inputs. Review their results and the lockfile before adopting further changes.
