@@ -49,6 +49,9 @@ jobs:
               if "error" in report or "vulnerabilities" not in report:
                   raise SystemExit("npm audit failed for " + name)
               print(name, report["metadata"]["vulnerabilities"])
+              for package, finding in report["vulnerabilities"].items():
+                  if finding["severity"] == "critical":
+                      print("critical", name, package, {n: lock.get(n, {}).get("version") for n in finding["nodes"]})
               for package, finding in sorted(report["vulnerabilities"].items()):
                   print(json.dumps({"package": package, "severity": finding["severity"], "direct": finding["isDirect"], "via": [v if isinstance(v, str) else {"title": v.get("title"), "url": v.get("url")} for v in finding["via"]], "nodes": {n: lock.get(n, {}).get("version") for n in finding["nodes"]}, "fix": finding["fixAvailable"]}, sort_keys=True))
           PY

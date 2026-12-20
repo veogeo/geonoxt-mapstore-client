@@ -14,3 +14,10 @@ The previous npm 0.18.5 release triggered the two SheetJS advisories.
 The workflow tests the patched client and evaluates compatible fixes and
 temporary transitive overrides separately. The trials do not change release
 inputs. Review their results and the lockfile before adopting further changes.
+
+The overlay also pins npm overrides for tar 8.1.10 and underscore 1.13.8.
+The full client build and tests must pass with these versions. The audit
+prints the resolved versions of any remaining critical findings. Overrides
+can affect transitive API compatibility, so review the CI evidence before
+promoting the wheel. The dependency tree is still resolved without a
+committed lockfile.
