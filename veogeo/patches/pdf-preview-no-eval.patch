@@ -1,0 +1,20 @@
+--- a/web/client/components/print/PrintPreview.jsx
++++ b/web/client/components/print/PrintPreview.jsx
+@@ -20,6 +20,8 @@
+     'pdfjs-dist/build/pdf.worker.min.js',
+     import.meta.url
+ ).toString();
++
++const PDF_OPTIONS = {isEvalSupported: false};
+ 
+ class PrintPreview extends React.Component {
+     static propTypes = {
+@@ -64,7 +66,7 @@
+         return (
+             <div id="mapstore-print-preview-panel">
+                 <div style={this.props.style}>
+-                    <Document file={this.props.url}
++                    <Document file={this.props.url} options={PDF_OPTIONS}
+                         onLoadSuccess={this.onDocumentComplete}>
+                         <Page pageNumber={this.props.currentPage + 1} scale={this.props.scale}/>
+                     </Document>

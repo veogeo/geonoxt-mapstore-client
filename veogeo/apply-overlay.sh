@@ -69,3 +69,6 @@ source, destination = map(pathlib.Path, sys.argv[1:])
 assert hashlib.sha256(source.read_bytes()).hexdigest() == "bbff1789b446964e656d263d32278035fef11afc2609458089de2de52b7263c0"
 shutil.copyfile(source, destination)
 PY
+
+# Disable PDF.js evaluation when previewing print output.
+apply_patch "$mapstore_core" "$overlay_root/patches/pdf-preview-no-eval.patch"

@@ -10,3 +10,8 @@ The audit workflow checks the production and full trees, then installs with
 `npm ci`, lints, tests and compiles that exact lock. The release uses the same
 lock and Node 24.24.0. Review remaining high advisories by runtime reachability
 before any further major-version changes. See issue 19.
+
+The PDF print preview also sets PDF.js `isEvalSupported` to false through
+`pdf-preview-no-eval.patch`, the workaround documented for
+GHSA-wgrm-67xf-hhpq. The PDF.js package remains in the audit until a compatible
+react-pdf upgrade is validated. See the advisory and issue 19.
