@@ -1,0 +1,11 @@
+--- a/geonode_mapstore_client/client/package.json
++++ b/geonode_mapstore_client/client/package.json
+@@ -29,7 +29,7 @@
+     "lint:ci": "eslint js --ext .jsx,.js",
+     "docs": "jsdoc -r js/plugins js/utils/AppUtils.js ./README.md -d ../../docs -u ../../tutorials -t ./docs-template",
+     "clean": "node build-scripts/clean.js",
+-    "postinstall": "node MapStore2/utility/build/postInstall.js",
++    "postinstall": "node MapStore2/utility/build/postInstall.js && node ../../veogeo/fix-query-string-decoder.cjs",
+     "updateDevDeps": "node build-scripts/updateDevDependencies.js"
+   },
+   "author": "GeoSolutions",

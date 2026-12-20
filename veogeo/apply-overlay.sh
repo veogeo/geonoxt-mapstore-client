@@ -59,6 +59,7 @@ apply_patch "$mapstore_core" "$overlay_root/patches/catalogue-touch-style.patch"
 # Replace the vulnerable SheetJS npm release with the pinned upstream tarball.
 apply_patch "$repo_root" "$overlay_root/patches/sheetjs-security-update.patch"
 apply_patch "$repo_root" "$overlay_root/patches/dependency-overrides.patch"
+apply_patch "$repo_root" "$overlay_root/patches/query-string-decoder-install.patch"
 
 # Pin Patcher in the isolated MapStore2 checkout.
 apply_patch "$mapstore_core" "$overlay_root/patches/patcher-source-pin.patch"
@@ -66,7 +67,7 @@ apply_patch "$mapstore_core" "$overlay_root/patches/patcher-source-pin.patch"
 python3 - "$overlay_root/locks/mapstore-package-lock.json" "$repo_root/geonode_mapstore_client/client/package-lock.json" <<'PY'
 import hashlib, pathlib, shutil, sys
 source, destination = map(pathlib.Path, sys.argv[1:])
-assert hashlib.sha256(source.read_bytes()).hexdigest() == "1f7c4e836acf1e1e0badf938028e6c217442f99386cd5b22a2f7e648b4e3ec4a"
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "42180baf2b7cfc32d27fca3e905dde81e53fa11d269cfecff7258fff564b7271"
 shutil.copyfile(source, destination)
 PY
 
