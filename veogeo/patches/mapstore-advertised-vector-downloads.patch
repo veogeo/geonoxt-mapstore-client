@@ -81,7 +81,7 @@
 +    const advertised = castArray(outputFormatValue).filter(v => typeof v === 'string');
 +    return toPairs(DOWNLOAD_FORMATS_LOOKUP).reduce((formats, [name, label]) => {
 +        const match = advertised.find(v => v.toLowerCase() === name.toLowerCase());
-+        return match ? [...formats, {name: match, label}] : formats;
++        return match && !formats.some(f => f.label === label) ? [...formats, {name: match, label}] : formats;
 +    }, []);
  };
  
