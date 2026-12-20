@@ -1,0 +1,51 @@
+name: Resolve MapStore production security candidate
+
+on:
+  pull_request:
+    branches: [cn-vg]
+    paths:
+      - 'veogeo/patches/dependency-overrides.patch'
+      - '.github/workflows/dependency-candidate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          registry-url: 'https://registry.npmjs.org/'
+      - name: Verify pinned MapStore2
+        run: test "$(git -C geonode_mapstore_client/client/MapStore2 rev-parse HEAD)" = de200ae0bce68bd24e146e84acd981d48115e5ea
+      - name: Apply isolated overlay
+        run: ./veogeo/apply-overlay.sh
+      - name: Resolve candidate and audit
+        working-directory: geonode_mapstore_client/client
+        run: |
+          set -eu
+          npm install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org/
+          mkdir -p "$RUNNER_TEMP/candidate"
+          cp package-lock.json "$RUNNER_TEMP/candidate/candidate-lock.json"
+          npm audit --package-lock-only --omit=dev --json --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/candidate/production.json" || true
+          npm audit --package-lock-only --json --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/candidate/all.json" || true
+          python3 - <<'PY2'
+          import json, os
+          from pathlib import Path
+          for name in ('production', 'all'):
+              data = json.loads((Path(os.environ['RUNNER_TEMP'])/'candidate'/(name+'.json')).read_text())
+              assert 'vulnerabilities' in data and 'error' not in data
+              print(name, data['metadata']['vulnerabilities'])
+          PY2
+          sha256sum "$RUNNER_TEMP/candidate/candidate-lock.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mapstore-production-security-candidate
+          path: ${{ runner.temp }}/candidate/
+          retention-days: 14
