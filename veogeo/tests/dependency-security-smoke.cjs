@@ -1,0 +1,12 @@
+const assert = require('node:assert/strict');
+const { createRequire } = require('node:module');
+const path = require('node:path');
+const load = createRequire(path.resolve(process.cwd(), 'package.json'));
+const MarkdownIt = load('markdown-it');
+const markdown = new MarkdownIt({ linkify: true });
+assert.match(markdown.render('Visit https://example.org'), /href="https:\/\/example\.org"/);
+assert.doesNotMatch(markdown.render('<script>alert(1)</script>'), /<script>/);
+const draft = createRequire(load.resolve('draft-js/package.json'));
+assert.equal(draft('immutable').Map({ a: 1 }).set('a', 2).get('a'), 2);
+assert.doesNotThrow(() => load('query-string').parse('x=%E0%A4%A'));
+console.log('Verified Markdown links, HTML escaping, Draft.js state and malformed query decoding');
