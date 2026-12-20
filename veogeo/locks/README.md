@@ -48,3 +48,8 @@ The override upgrades the Cesium navigation Markdown renderer, linkifier,
 query decoding, Draft.js's Immutable 3, and selected transitive packages.
 The production build and focused smoke tests check Markdown escaping and
 links, Draft.js state and malformed query decoding.
+
+Query-string 6.9.0 imports the decoder as a CommonJS function. Decoder 0.5.1
+exports it as default. The isolated postinstall patch adapts that one import
+after checking both versions. The smoke test exercises malformed and valid
+queries. Keeping 0.2.2 leaves GHSA-qr28-fpjm-wq7f open.

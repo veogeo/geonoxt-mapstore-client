@@ -9,4 +9,5 @@ assert.doesNotMatch(markdown.render('<script>alert(1)</script>'), /<script>/);
 const draft = createRequire(load.resolve('draft-js/package.json'));
 assert.equal(draft('immutable').Map({ a: 1 }).set('a', 2).get('a'), 2);
 assert.doesNotThrow(() => load('query-string').parse('x=%E0%A4%A'));
+assert.equal(load('query-string').parse('x=hello%20world').x, 'hello world');
 console.log('Verified Markdown links, HTML escaping, Draft.js state and malformed query decoding');
