@@ -30,6 +30,7 @@ jobs:
         working-directory: geonode_mapstore_client/client
         run: |
           set -eu
+          npm update immutable linkify-it markdown-it decode-uri-component minimatch node-fetch xml2js jszip --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org/
           npm install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org/
           mkdir -p "$RUNNER_TEMP/candidate"
           cp package-lock.json "$RUNNER_TEMP/candidate/candidate-lock.json"
