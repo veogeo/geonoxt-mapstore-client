@@ -1,0 +1,175 @@
+--- a/geonode_mapstore_client/client/js/components/MediaViewer/PdfViewer.jsx
++++ b/geonode_mapstore_client/client/js/components/MediaViewer/PdfViewer.jsx
+@@ -1,58 +1,98 @@
+-import React, { useState, useEffect } from 'react';
++import React, { useState, useEffect, useRef } from 'react';
++import { Document, Page, pdfjs } from 'react-pdf';
++import 'react-pdf/dist/Page/AnnotationLayer.css';
++import 'react-pdf/dist/Page/TextLayer.css';
+ import Loader from '@mapstore/framework/components/misc/Loader';
+ import { getFileFromDownload } from '@js/utils/FileUtils';
+ import MetadataPreview from '@js/components/MetadataPreview';
+ 
+-const IframePDF = ({ src }) => {
++pdfjs.GlobalWorkerOptions.workerSrc = new URL(
++    'pdfjs-dist/build/pdf.worker.min.js',
++    import.meta.url
++).toString();
++
++// PDF.js must not evaluate content from an uploaded document.
++export const PDF_OPTIONS = { isEvalSupported: false };
++export const clampPage = (page, pages) => Math.max(1, Math.min(page, Math.max(1, pages)));
++
++const PdfViewer = ({ src, url, title }) => {
++    const container = useRef(null);
++    const [file, setFile] = useState(null);
++    const [error, setError] = useState(false);
++    const [pages, setPages] = useState(0);
++    const [page, setPage] = useState(1);
++    const [width, setWidth] = useState(600);
++
++    useEffect(() => {
++        let active = true;
++        let objectUrl;
++        setFile(null);
++        setError(false);
++        setPages(0);
++        setPage(1);
++        if (src) {
++            getFileFromDownload(src).then(result => {
++                objectUrl = result;
++                if (active) {
++                    setFile(result);
++                } else {
++                    URL.revokeObjectURL(result);
++                }
++            }).catch(() => {
++                if (active) {
++                    setError(true);
++                }
++            });
++        }
++        return () => {
++            active = false;
++            if (objectUrl) {
++                URL.revokeObjectURL(objectUrl);
++            }
++        };
++    }, [src]);
++
++    useEffect(() => {
++        const element = container.current;
++        if (!element) {
++            return undefined;
++        }
++        const resize = () => setWidth(Math.max(1, Math.min(1000, element.clientWidth - 24)));
++        resize();
++        if (typeof ResizeObserver === 'undefined') {
++            window.addEventListener('resize', resize);
++            return () => window.removeEventListener('resize', resize);
++        }
++        const observer = new ResizeObserver(resize);
++        observer.observe(element);
++        return () => observer.disconnect();
++    }, []);
++
+     return (
+-        <iframe
+-            className="gn-pdf-viewer"
+-            type="application/pdf"
+-            frameBorder="0"
+-            scrolling="auto"
+-            height="100%"
+-            width="100%" src={src}
+-        />
++        <div className="gn-pdf-viewer" ref={container} style={{overflow: 'auto', textAlign: 'center'}}>
++            {error && !file && <MetadataPreview url={url}/>}
++            {!file && !error && <Loader size={70}/>}
++            {file && <>
++                <Document file={file} options={PDF_OPTIONS}
++                    loading={<Loader size={70}/>}
++                    onLoadSuccess={({ numPages }) => { setPages(numPages); setPage(1); }}
++                    onLoadError={() => setError(true)}
++                    error={<p>Unable to render this PDF.</p>}>
++                    <Page pageNumber={page} width={width}/>
++                </Document>
++                {pages > 0 && <nav aria-label="PDF pages">
++                    <button type="button" disabled={page === 1}
++                        onClick={() => setPage(p => clampPage(p - 1, pages))}>Previous</button>
++                    <span aria-live="polite"> {page} / {pages} </span>
++                    <button type="button" disabled={page === pages}
++                        onClick={() => setPage(p => clampPage(p + 1, pages))}>Next</button>
++                </nav>}
++                <p><a href={file} target="_blank" rel="noopener noreferrer">
++                    Open PDF{title ? ' — ' + title : ''}
++                </a></p>
++            </>}
++        </div>
+     );
+ };
+ 
+-const AsyncIframePDF = ({ src, url }) => {
+-    const [filePath, setFilePath] = useState(null);
+-    const [loading, setLoading] = useState(false);
+-    const [error, setError] = useState(null);
+-
+-    useEffect(() => {
+-        setLoading(true);
+-        getFileFromDownload(src)
+-            .then((fileURL) => {
+-                setFilePath(fileURL);
+-            })
+-            .catch(() => {
+-                setError(true);
+-            })
+-            .finally(() => {
+-                setLoading(false);
+-            });
+-    }, []);
+-
+-    if (loading) {
+-        return (<div
+-            className="pdf-loader">
+-            <Loader size={70}/>
+-        </div>);
+-    }
+-
+-    if (error) {
+-        return (
+-            <MetadataPreview url={url}/>
+-        );
+-    }
+-
+-    return filePath ? (<IframePDF src={filePath}/>) : <div className="gn-pdf-viewer" />;
+-};
+-
+-const PdfViewer = ({ src, url }) => {
+-    return <AsyncIframePDF src={src} url={url} />;
+-};
+-
+ export default PdfViewer;
+--- a/geonode_mapstore_client/client/js/components/MediaViewer/__tests__/PdfViewer-test.jsx
++++ b/geonode_mapstore_client/client/js/components/MediaViewer/__tests__/PdfViewer-test.jsx
+@@ -1,7 +1,7 @@
+ import React from 'react';
+ import ReactDOM from 'react-dom';
+ import expect from 'expect';
+-import PdfViewer from '@js/components/MediaViewer/PdfViewer';
++import PdfViewer, { PDF_OPTIONS, clampPage } from '@js/components/MediaViewer/PdfViewer';
+ 
+ describe('Test PdfViewer', () => {
+     beforeEach((done) => {
+@@ -14,6 +14,13 @@
+         setTimeout(done);
+     });
+ 
++    it('disables PDF evaluation and keeps page navigation in range', () => {
++        expect(PDF_OPTIONS.isEvalSupported).toBe(false);
++        expect(clampPage(0, 3)).toBe(1);
++        expect(clampPage(4, 3)).toBe(3);
++        expect(clampPage(2, 3)).toBe(2);
++    });
++
+     it('should render by default', () => {
+         ReactDOM.render( <PdfViewer src={"http://localhost.com"}/>, document.getElementById("container"));
+         const pdfViewer = document.querySelector('.gn-pdf-viewer');
