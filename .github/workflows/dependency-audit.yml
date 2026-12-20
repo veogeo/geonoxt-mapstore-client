@@ -29,6 +29,17 @@ jobs:
           registry-url: 'https://registry.npmjs.org/'
       - name: Apply maintained overlay and audited lock
         run: ./veogeo/apply-overlay.sh
+      - name: Resolve candidate security lock
+        working-directory: geonode_mapstore_client/client
+        run: |
+          npm install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org/
+          cp package-lock.json "$RUNNER_TEMP/candidate-lock.json"
+          sha256sum "$RUNNER_TEMP/candidate-lock.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mapstore-security-candidate-lock
+          path: ${{ runner.temp }}/candidate-lock.json
+          retention-days: 7
       - name: Audit pinned production and complete trees
         working-directory: geonode_mapstore_client/client
         run: |
