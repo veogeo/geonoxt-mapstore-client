@@ -66,7 +66,7 @@ apply_patch "$mapstore_core" "$overlay_root/patches/patcher-source-pin.patch"
 python3 - "$overlay_root/locks/mapstore-package-lock.json" "$repo_root/geonode_mapstore_client/client/package-lock.json" <<'PY'
 import hashlib, pathlib, shutil, sys
 source, destination = map(pathlib.Path, sys.argv[1:])
-assert hashlib.sha256(source.read_bytes()).hexdigest() == "bbff1789b446964e656d263d32278035fef11afc2609458089de2de52b7263c0"
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "1f7c4e836acf1e1e0badf938028e6c217442f99386cd5b22a2f7e648b4e3ec4a"
 shutil.copyfile(source, destination)
 PY
 
