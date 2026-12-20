@@ -1,0 +1,56 @@
+name: Audit pinned MapStore dependencies
+
+on:
+  pull_request:
+    branches: [cn-vg]
+    paths:
+      - '.github/workflows/dependency-audit.yml'
+      - 'geonode_mapstore_client/client/package.json'
+      - 'geonode_mapstore_client/client/MapStore2'
+      - 'veogeo/patches/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify MapStore2 source
+        run: test "$(git -C geonode_mapstore_client/client/MapStore2 rev-parse HEAD)" = de200ae0bce68bd24e146e84acd981d48115e5ea
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          registry-url: 'https://registry.npmjs.org/'
+      - name: Resolve dependency metadata without running scripts
+        working-directory: geonode_mapstore_client/client
+        run: npm install --package-lock-only --ignore-scripts --no-audit --registry=https://registry.npmjs.org/
+      - name: Audit production and complete dependency trees
+        working-directory: geonode_mapstore_client/client
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/mapstore-audit"
+          cp package-lock.json "$RUNNER_TEMP/mapstore-audit/"
+          npm audit --package-lock-only --json --omit=dev --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/mapstore-audit/production.json" || true
+          npm audit --package-lock-only --json --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/mapstore-audit/all.json" || true
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "mapstore-audit"
+          for name in ("production", "all"):
+              report = json.loads((root / (name + ".json")).read_text())
+              if "error" in report or "vulnerabilities" not in report:
+                  raise SystemExit("npm audit failed for " + name)
+              print(name, report["metadata"]["vulnerabilities"])
+              for package, finding in sorted(report["vulnerabilities"].items()):
+                  print(json.dumps({"package": package, "severity": finding["severity"], "direct": finding["isDirect"], "via": [v if isinstance(v, str) else {"title": v.get("title"), "url": v.get("url")} for v in finding["via"]], "nodes": finding["nodes"], "fix": finding["fixAvailable"]}, sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mapstore-dependency-audit
+          path: ${{ runner.temp }}/mapstore-audit/
+          retention-days: 14

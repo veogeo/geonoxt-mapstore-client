@@ -3,6 +3,9 @@ name: Publish GeoNode MapStore client wheel
 on:
   push:
     branches: [cn-vg]
+    paths-ignore:
+      - '.github/workflows/**'
+      - 'docs/**'
 
 permissions:
   contents: write
