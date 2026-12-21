@@ -103,12 +103,12 @@ const postTokenRequest = async(discovery, parameters) => {
     let response;
     try {
         response = await fetch(discovery.token_endpoint, {
-        signal: controller.signal,
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body,
-        cache: 'no-store',
-        credentials: 'omit'
+            signal: controller.signal,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body,
+            cache: 'no-store',
+            credentials: 'omit'
         });
         const payload = await response.json();
         if (!response.ok || payload.error) {
