@@ -1,3 +1,5 @@
+import { fetchJson } from './OidcClientConfig';
+
 const FLOW_KEY = 'geonode:oidc:flow';
 const TOKEN_KEY_PREFIX = 'geonode:oidc:token:';
 export const OIDC_REFRESH_MARGIN_MS = 90 * 1000;
@@ -56,11 +58,7 @@ const validateAccessTokenClaims = (accessToken, issuer, audience) => {
 };
 
 const loadDiscovery = async(discoveryUri) => {
-    const response = await fetch(discoveryUri, { cache: 'no-store', credentials: 'omit' });
-    if (!response.ok) {
-        throw new Error(`OIDC discovery failed with HTTP ${response.status}.`);
-    }
-    const discovery = await response.json();
+    const discovery = await fetchJson(discoveryUri, { cache: 'no-store', credentials: 'omit' });
     if (!discovery.issuer || !discovery.authorization_endpoint || !discovery.token_endpoint) {
         throw new Error('OIDC discovery is missing issuer, authorization, or token endpoint metadata.');
     }
@@ -100,20 +98,28 @@ const storeTokenSet = (key, response, config, discovery, previous = {}) => {
 
 const postTokenRequest = async(discovery, parameters) => {
     const body = new URLSearchParams(parameters);
-    const response = await fetch(discovery.token_endpoint, {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+    let response;
+    try {
+        response = await fetch(discovery.token_endpoint, {
+        signal: controller.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
         cache: 'no-store',
         credentials: 'omit'
-    });
-    const payload = await response.json();
-    if (!response.ok || payload.error) {
-        const error = new Error(payload.error_description || payload.error || `OIDC token request failed with HTTP ${response.status}.`);
-        error.code = payload.error;
-        throw error;
+        });
+        const payload = await response.json();
+        if (!response.ok || payload.error) {
+            const error = new Error(payload.error_description || payload.error || `OIDC token request failed with HTTP ${response.status}.`);
+            error.code = payload.error;
+            throw error;
+        }
+        return payload;
+    } finally {
+        clearTimeout(timer);
     }
-    return payload;
 };
 
 const redirectToAuthorizationProvider = async(config, discovery, storageKey, { silent = true } = {}) => {

@@ -1,6 +1,7 @@
 import { refreshSuccess } from '@mapstore/framework/actions/security';
 import { getStore } from '@mapstore/framework/utils/StateUtils';
 import { getConfigProp } from '@mapstore/framework/utils/ConfigUtils';
+import { loadOidcClientConfig } from './OidcClientConfig';
 import { getEndpointUrl, OIDC_CONFIG } from '@js/api/geonode/v2/constants';
 import {
     getOidcAccessToken,
@@ -82,23 +83,6 @@ export const isConfiguredGeoServerRequest = (
     }
 };
 
-let oidcClientConfigPromise;
-const loadOidcClientConfig = () => {
-    if (!oidcClientConfigPromise) {
-        oidcClientConfigPromise = fetch(getEndpointUrl(OIDC_CONFIG), {
-            cache: 'no-store',
-            credentials: 'same-origin',
-            headers: { Accept: 'application/json' }
-        })
-            .then((response) => {
-                if (!response.ok) throw new Error(`GeoNode OIDC config failed with HTTP ${response.status}.`);
-                return response.json();
-            })
-            .finally(() => { oidcClientConfigPromise = undefined; });
-    }
-    return oidcClientConfigPromise;
-};
-
 const getConfiguredGeoServerLocation = (oidcConfig) => oidcConfig?.geoserver_public_location
     || getConfigProp('geoNodeSettings')?.geoserverUrl;
 
@@ -167,7 +151,7 @@ export const applyOidcBearerAuthorization = async(
         : requestConfig;
 
     if (!oidcConfig?.enabled) {
-        oidcConfig = await loadOidcClientConfig();
+        oidcConfig = await loadOidcClientConfig(getEndpointUrl(OIDC_CONFIG));
         if (!oidcConfig?.enabled) return authRequestConfig;
     }
     const oidcGeoServerLocation = oidcConfig.geoserver_public_location || configuredGeoServerLocation;
