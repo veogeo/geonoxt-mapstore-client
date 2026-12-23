@@ -7,6 +7,7 @@
  */
 
 import axios from '@mapstore/framework/libs/ajax';
+import { getGeoNodeLocalConfig, parseDevHostname } from '@js/utils/APIUtils';
 import {
     METADATA,
     RESOURCES,
@@ -51,7 +52,8 @@ export const getMetadataSchema = () => {
     if (metadataSchemas) {
         return Promise.resolve(metadataSchemas);
     }
-    return axios.get(getEndpointUrl(METADATA, '/schema/'))
+    const endpointV4 = getGeoNodeLocalConfig('geoNodeApi.endpointV4', '/api/v4/');
+    return axios.get(parseDevHostname(`${endpointV4.replace(/\/?$/, '/')}metadata/form-schema/`))
         .then(({ data }) => {
             const schema = data;
             metadataSchemas = {
