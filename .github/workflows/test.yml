@@ -25,6 +25,14 @@ jobs:
       - name: Checkout submodules
         run: git submodule update --init --recursive
 
+      - name: Apply VeoGeo release overlay
+        if: github.base_ref == 'cn-vg'
+        run: ./veogeo/apply-overlay.sh
+
+      - name: Verify VeoGeo integration URLs
+        if: github.base_ref == 'cn-vg'
+        run: python3 -m unittest discover -s veogeo/tests
+
       - name: "Setting up npm"
         uses: actions/setup-node@v4
         with:
@@ -56,7 +64,13 @@ jobs:
         working-directory: ${{env.working-directory}}
 
       - name: "Run npm install"
+        if: github.base_ref != 'cn-vg'
         run: npm install
+        working-directory: ${{env.working-directory}}
+
+      - name: Install locked VeoGeo dependencies
+        if: github.base_ref == 'cn-vg'
+        run: npm ci --registry=https://registry.npmjs.org/
         working-directory: ${{env.working-directory}}
 
       - name: "Run ESlint"
@@ -66,4 +80,15 @@ jobs:
       - name: "Run Unit Tests"
         run: npm test
         working-directory: ${{env.working-directory}}
+
+      - name: Compile VeoGeo client
+        if: github.base_ref == 'cn-vg'
+        run: npm run compile
+        working-directory: ${{env.working-directory}}
+
+      - name: Build VeoGeo wheel without publishing
+        if: github.base_ref == 'cn-vg'
+        run: |
+          python3 -m pip install --upgrade build
+          python3 -m build --wheel --outdir dist
  
