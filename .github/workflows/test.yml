@@ -4,9 +4,9 @@ name: GeoNode Client CI (tests)
 
 # Controls when the workflow will run
 on:
-  # Triggers the workflow pull request events but only for the master branch
+  # Run the client suite for both upstream and VeoGeo integration PRs.
   pull_request:
-    branches: [ master ]
+    branches: [ master, cn-vg ]
     paths: 
       - "geonode_mapstore_client/client/**"
 
