@@ -95,7 +95,6 @@ def check(apps_source):
     settings.configure(
         ROOT_URLCONF="mapstore_v4_fixture_urls",
         SECRET_KEY="fixture",
-        MIDDLEWARE=["django.middleware.common.CommonMiddleware"],
         APPEND_SLASH=True,
         API_LOCKDOWN=True,
         REST_FRAMEWORK={
@@ -126,7 +125,8 @@ def check(apps_source):
     django.setup()
     from django.urls import path, re_path, include, resolve
     from django.contrib.auth.models import AnonymousUser, User
-    from django.test import Client
+    from django.http import HttpResponseNotFound
+    from django.middleware.common import CommonMiddleware
     from rest_framework.test import APIRequestFactory
     from rest_framework.test import force_authenticate
     from veogeo_geonode_api.request_rules import RequestRulesView
@@ -215,7 +215,11 @@ def check(apps_source):
         else:
             assert rules == {"rules": []}
     assert TestRule.calls == before
-    redirect = Client().get("/api/v4/reqrules", follow=False)
+    redirect_request = factory.get("/api/v4/reqrules")
+    redirect = CommonMiddleware(lambda _request: HttpResponseNotFound()).process_response(
+        redirect_request,
+        HttpResponseNotFound(),
+    )
     assert redirect.status_code in (301, 308)
     assert redirect["Location"] == "/api/v4/reqrules/"
 
