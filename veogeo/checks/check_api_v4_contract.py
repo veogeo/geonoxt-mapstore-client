@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the real MapStore v4 plugin in the real GeoNoXT API host.
+"""Exercise the MapStore OIDC plugin and GeoNoXT request-rules API host.
 
 With Django, DRF and drf-spectacular installed, run:
   python veogeo/checks/check_api_v4_contract.py --wheel DIST.whl \
@@ -95,6 +95,8 @@ def check(apps_source):
     settings.configure(
         ROOT_URLCONF="mapstore_v4_fixture_urls",
         SECRET_KEY="fixture",
+        MIDDLEWARE=["django.middleware.common.CommonMiddleware"],
+        APPEND_SLASH=True,
         API_LOCKDOWN=True,
         REST_FRAMEWORK={
             "DEFAULT_SCHEMA_CLASS": "veogeo_geonode_api.openapi.JSONAPIAutoSchema"
@@ -109,6 +111,8 @@ def check(apps_source):
         ],
         SPECTACULAR_SETTINGS={"OAS_VERSION": "3.1.0"},
         NOXT_GEOSERVER_CLOUD_ENABLED=True,
+        NOXT_GEOSERVER_BEARER_ENABLED=True,
+        SITEURL="https://geonode.example.test/",
         NOXT_MAPSTORE_OIDC_CLIENT_ID="fixture",
         NOXT_MAPSTORE_OIDC_DISCOVERY_URI="https://example.test/",
         NOXT_MAPSTORE_OIDC_REDIRECT_URI="",
@@ -122,7 +126,10 @@ def check(apps_source):
     django.setup()
     from django.urls import path, re_path, include, resolve
     from django.contrib.auth.models import AnonymousUser, User
+    from django.test import Client
     from rest_framework.test import APIRequestFactory
+    from rest_framework.test import force_authenticate
+    from veogeo_geonode_api.request_rules import RequestRulesView
     from geonode_mapstore_client import views
     from geonode_mapstore_client.registry import (
         RequestConfigurationRulesRegistry,
@@ -153,7 +160,7 @@ def check(apps_source):
 
     def hit(p, user=None, method="get", accept=None):
         req = getattr(factory, method)(p, **({"HTTP_ACCEPT": accept} if accept else {}))
-        req.user = user if user else AnonymousUser()
+        force_authenticate(req, user=user if user else AnonymousUser())
         r = resolve(p).func(req)
         if hasattr(r, "render"):
             r.render()
@@ -163,53 +170,78 @@ def check(apps_source):
         return json.loads(r.content)
 
     u = User(id=1, username="fixture")
-    for old, new in (
-        ("/api/v2/oidc/config", "/api/v4/oidc/config/"),
-        ("/api/v2/reqrules", "/api/v4/reqrules/"),
-    ):
-        for user in (None, u):
-            a = hit(old, user)
-            previous_calls = TestRule.calls
-            b = hit(new, user)
-            if "reqrules" in new:
-                assert TestRule.calls == previous_calls + bool(user)
-            x, y = body(a), body(b)
-            assert a.status_code == b.status_code == 200 and "data" not in x
-            assert (
-                b["Content-Type"] == "application/vnd.api+json"
-                and b["Cache-Control"] == "private, no-store"
+    old, new = "/api/v2/oidc/config", "/api/v4/oidc/config/"
+    for user in (None, u):
+        a = hit(old, user)
+        b = hit(new, user)
+        x, y = body(a), body(b)
+        assert a.status_code == b.status_code == 200 and "data" not in x
+        assert (
+            b["Content-Type"] == "application/vnd.api+json"
+            and b["Cache-Control"] == "private, no-store"
+        )
+        assert y["jsonapi"] == {"version": "1.1"} and y["data"]["id"] == "current"
+        assert y["data"]["attributes"] == x
+        assert (
+            y["data"]["attributes"]["has_session"] == bool(user)
+            and "client_secret" not in y["data"]["attributes"]
+        )
+    old_rules = resolve("/api/v2/reqrules").func
+    assert old_rules.view_class is views.RequestConfigurationView
+    before = TestRule.calls
+    for user in (None, u):
+        legacy = hit("/api/v2/reqrules", user)
+        assert legacy.status_code == 200 and body(legacy).keys() == {"rules"}
+    assert TestRule.calls == before + 2
+
+    native = resolve("/api/v4/reqrules/").func
+    assert native.view_class is RequestRulesView
+    before = TestRule.calls
+    for user in (None, u):
+        response = hit("/api/v4/reqrules/", user)
+        rules = body(response)
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/json"
+        assert set(rules) == {"rules"}
+        if user:
+            patterns = [rule["urlPattern"] for rule in rules["rules"]]
+            assert any("/api/v4" in pattern for pattern in patterns)
+            assert not any("/api/v2" in pattern for pattern in patterns)
+            assert all(
+                rule.get("headers", {}).get("Authorization") == "Bearer ${securityToken}"
+                for rule in rules["rules"]
             )
-            assert y["jsonapi"] == {"version": "1.1"} and y["data"]["id"] == "current"
-            assert y["data"]["attributes"] == (
-                {"rules": []} if "reqrules" in new and not user else x
-            )
-            if "oidc" in new:
-                assert (
-                    y["data"]["attributes"]["has_session"] == bool(user)
-                    and "client_secret" not in y["data"]["attributes"]
-                )
-        for error, m, accept in ((405, "post", None), (406, "get", "text/plain")):
-            r = hit(new, u, m, accept)
-            assert r.status_code == error and body(r)["errors"][0]["status"] == str(
-                error
-            )
+            assert "FIXTURE-ONLY" not in response.content.decode()
+        else:
+            assert rules == {"rules": []}
+    assert TestRule.calls == before
+    redirect = Client().get("/api/v4/reqrules", follow=False)
+    assert redirect.status_code in (301, 308)
+    assert redirect["Location"] == "/api/v4/reqrules/"
+
+    for error, m, accept in ((405, "post", None), (406, "get", "text/plain")):
+        r = hit(new, u, m, accept)
+        assert r.status_code == error and body(r)["errors"][0]["status"] == str(
+            error
+        )
     for p in ("/api/v4/openapi.json", "/api/v4/"):
         assert hit(p).status_code == 403
-    assert {"reqrules", "oidc"} <= body(hit("/api/v4/", u))["collections"].keys()
+    collections = body(hit("/api/v4/", u))["collections"]
+    assert "oidc" in collections and "reqrules" not in collections
     full = hit("/api/v4/openapi.json", u)
     assert full.status_code == 200, (full.status_code, full.content[:160])
     public = body(hit("/api/v4/openapi-public.json"))
-    for route in ("/oidc/config/", "/reqrules/"):
-        assert (
-            "application/vnd.api+json"
-            in body(full)["paths"][route]["get"]["responses"]["200"]["content"]
-        )
-        assert route not in public["paths"]
+    oidc = body(full)["paths"]["/oidc/config/"]["get"]["responses"]["200"]["content"]
+    assert "application/vnd.api+json" in oidc
+    assert "/oidc/config/" not in public["paths"]
+    rules_content = body(full)["paths"]["/reqrules/"]["get"]["responses"]["200"]["content"]
+    assert "application/json" in rules_content
+    assert "application/vnd.api+json" not in rules_content
     assert "FIXTURE-ONLY" not in full.content.decode()
     print(
         "PASS Django "
         + django.get_version()
-        + ": installed plugin, restricted discovery/full OpenAPI, public exclusions, v2 retention, real OIDC/session and rules registry, errors/no-store"
+        + ": installed OIDC plugin, native v4 request rules, slash redirect, restricted discovery/full OpenAPI, public exclusions, v2 retention, OIDC/session and legacy rules registry"
     )
 
 
