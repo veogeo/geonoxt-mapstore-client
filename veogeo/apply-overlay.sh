@@ -17,6 +17,8 @@ apply_patch() {
     fi
 }
 
+# Keep GeoNoXT-specific API v4 and dataset grid behavior out of upstream files.
+apply_patch "$repo_root" "$overlay_root/patches/geonoxt-v4-and-dataset-grid.patch"
 apply_patch "$repo_root" "$overlay_root/patches/geonode-oidc-integration.patch"
 apply_patch "$repo_root" "$overlay_root/patches/metadata-embed-frame-policy.patch"
 apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-cog-detail-url.patch"

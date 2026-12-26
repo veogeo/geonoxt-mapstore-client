@@ -184,6 +184,8 @@
             "goBackTo": "< Retourner a { resourceName }",
             "uploadImage": "Cliquez pour télécharger une image",
             "save": "Enregistrer",
+            "newVersion": "Nouvelle version",
+            "create": "Créer",
             "sync": "Synchroniser",
             "close": "Fermer",
             "share": "Partager",
@@ -376,7 +378,9 @@
                 "linkedBy": "Lié par",
                 "linkedTo": "Lié à",
                 "uses": "Les usages",
-                "usedBy": "Utilisé par"
+                "usedBy": "Utilisé par",
+                "cloneOf": "Clone de",
+                "clonedBy": "Cloné par"
             },
             "extent": "Étendue",
             "dateFilter": {
