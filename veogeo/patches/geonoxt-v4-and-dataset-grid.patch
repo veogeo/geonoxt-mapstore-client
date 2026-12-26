@@ -1,0 +1,167 @@
+diff --git a/geonode_mapstore_client/client/js/api/geonode/v2/__tests__/metadata-test.js b/geonode_mapstore_client/client/js/api/geonode/v2/__tests__/metadata-test.js
+index 4370dda1..c0831f88 100644
+--- a/geonode_mapstore_client/client/js/api/geonode/v2/__tests__/metadata-test.js
++++ b/geonode_mapstore_client/client/js/api/geonode/v2/__tests__/metadata-test.js
+@@ -54,12 +54,13 @@ describe('GeoNode v2 metadata api', () => {
+     });
+ 
+     it('should fetch and return schema with parsed uiSchema (getMetadataSchema)', (done) => {
+-        mockAxios.onGet(/\/api\/v2\/metadata\/schema/).reply(200, testSchema);
++        mockAxios.onGet(/\/api\/v4\/metadata\/form-schema\/$/).reply(200, testSchema);
+ 
+         getMetadataSchema()
+             .then(({ schema, uiSchema }) => {
+                 try {
+                     expect(schema).toExist();
++                    expect(mockAxios.history.get[0].url).toContain('/api/v4/metadata/form-schema/');
+                     expect(schema.properties.title).toExist();
+                     expect(schema.properties.keywords).toExist();
+                     expect(uiSchema).toExist();
+diff --git a/geonode_mapstore_client/client/js/api/geonode/v2/metadata.js b/geonode_mapstore_client/client/js/api/geonode/v2/metadata.js
+index 93dfa581..4aaec263 100644
+--- a/geonode_mapstore_client/client/js/api/geonode/v2/metadata.js
++++ b/geonode_mapstore_client/client/js/api/geonode/v2/metadata.js
+@@ -7,6 +7,7 @@
+  */
+ 
+ import axios from '@mapstore/framework/libs/ajax';
++import { getGeoNodeLocalConfig, parseDevHostname } from '@js/utils/APIUtils';
+ import {
+     METADATA,
+     RESOURCES,
+@@ -51,7 +52,8 @@ export const getMetadataSchema = () => {
+     if (metadataSchemas) {
+         return Promise.resolve(metadataSchemas);
+     }
+-    return axios.get(getEndpointUrl(METADATA, '/schema/'))
++    const endpointV4 = getGeoNodeLocalConfig('geoNodeApi.endpointV4', '/api/v4/');
++    return axios.get(parseDevHostname(`${endpointV4.replace(/\/?$/, '/')}metadata/form-schema/`))
+         .then(({ data }) => {
+             const schema = data;
+             metadataSchemas = {
+diff --git a/geonode_mapstore_client/client/js/epics/gnresource.js b/geonode_mapstore_client/client/js/epics/gnresource.js
+index 7796c4b5..0cd48e00 100644
+--- a/geonode_mapstore_client/client/js/epics/gnresource.js
++++ b/geonode_mapstore_client/client/js/epics/gnresource.js
+@@ -41,7 +41,8 @@ import {
+     selectNode,
+     showSettings,
+     updateNode,
+-    hideSettings
++    hideSettings,
++    ADD_LAYER
+ } from '@mapstore/framework/actions/layers';
+ import {
+     setSelectedResource,
+@@ -239,7 +240,6 @@ const resourceTypes = {
+                         selectNode(newLayer.id, 'layer', false),
+                         ...((hasNoGeometry || page === 'dataset_edit_data_viewer')
+                             ? [
+-                                browseData(newLayer),
+                                 ...(hasDownloadPermission ? [] : [setDatasetEditPermissionsError('gnviewer.noEditPermissions')])
+                             ]
+                             : []),
+@@ -259,47 +259,64 @@ const resourceTypes = {
+                         ? getApproximateViewForExtent(extent, projection)
+                         : { zoom: DATASET_FALLBACK_ZOOM };
+ 
++                    const shouldBrowseData = hasNoGeometry || page === 'dataset_edit_data_viewer';
++                    // On a new dataset load, browseData can run before ADD_LAYER_AND_DESCRIBE
++                    // has put the layer in the MapStore layer state. The feature grid then
++                    // loads its schema, but its first page query has no selected WFS layer
++                    // and silently stays empty. Subscribe before emitting the setup actions
++                    // and start the grid only once that exact layer has been added.
++                    const browseDataAfterLayer$ = shouldBrowseData && isNewLoad
++                        ? options.action$.ofType(ADD_LAYER)
++                            .filter(({ layer } = {}) => layer?.id === newLayer.id)
++                            .take(1)
++                            .map(() => browseData(newLayer))
++                        : Observable.empty();
++
+                     return Observable.concat(
+-                        Observable.of(
+-                            configureMap({
+-                                ...mapConfig,
+-                                map: {
+-                                    ...mapConfig.map,
+-                                    ...mapLayerData?.mapConfig?.map,
+-                                    ...initialView,
+-                                    visualizationMode: ['3dtiles'].includes(subtype) ? VisualizationModes._3D : VisualizationModes._2D,
+-                                    // on same-resource navigation the layer is already described;
+-                                    // on new loads it is added via addLayerAndDescribe below
+-                                    layers: [
+-                                        ...mapConfig.map.layers,
+-                                        ...(!isNewLoad ? [{ ...newLayer, isDataset: true, _v_: Date.now() }] : [])
+-                                    ]
+-                                }
+-                            }),
+-                            // Always dispatch — an undefined payload resets the slice so a
+-                            // projection list from a previously-loaded dataset does not leak
+-                            // into a dataset that has no persisted crsSelector config.
+-                            setProjectionsConfig(mapLayerData?.mapConfig?.crsSelector),
+-                            setControlProperty('toolbar', 'expanded', false),
+-                            forceUpdateMapLayout(),
+-                            // on new loads: configureMap (= MAP_CONFIG_LOADED) has already updated
+-                            // the layers state, so addLayerAndDescribe safely appends + describes
+-                            ...(isNewLoad
+-                                ? [addLayerAndDescribe({ ...newLayer, isDataset: true, _v_: Date.now() }, { zoomToLayer: false })]
+-                                : []
+-                            ),
+-                            ...pageSpecificActions,
+-                            ...(isNewLoad ? [setResource({...gnLayer, hasNoGeometry})] : []),
+-                            setResourceId(pk),
+-                            ...(newLayer?.bboxError
+-                                ? [warningNotification({ title: "gnviewer.invalidBbox", message: "gnviewer.invalidBboxMsg" })]
+-                                : []),
+-                            // unblock the Viewer route so the Map plugin actually mounts
+-                            // before fitBoundsAfterMapReady fires the deferred zoomToExtent;
+-                            // otherwise the ZOOM_TO_EXTENT hook is not registered and the
+-                            // fit falls back to legacyZoomToExtent against default state.
+-                            loadingResourceConfig(false)
++                        Observable.merge(
++                            browseDataAfterLayer$,
++                            Observable.of(
++                                configureMap({
++                                    ...mapConfig,
++                                    map: {
++                                        ...mapConfig.map,
++                                        ...mapLayerData?.mapConfig?.map,
++                                        ...initialView,
++                                        visualizationMode: ['3dtiles'].includes(subtype) ? VisualizationModes._3D : VisualizationModes._2D,
++                                        // on same-resource navigation the layer is already described;
++                                        // on new loads it is added via addLayerAndDescribe below
++                                        layers: [
++                                            ...mapConfig.map.layers,
++                                            ...(!isNewLoad ? [{ ...newLayer, isDataset: true, _v_: Date.now() }] : [])
++                                        ]
++                                    }
++                                }),
++                                // Always dispatch — an undefined payload resets the slice so a
++                                // projection list from a previously-loaded dataset does not leak
++                                // into a dataset that has no persisted crsSelector config.
++                                setProjectionsConfig(mapLayerData?.mapConfig?.crsSelector),
++                                setControlProperty('toolbar', 'expanded', false),
++                                forceUpdateMapLayout(),
++                                // on new loads: configureMap (= MAP_CONFIG_LOADED) has already updated
++                                // the layers state, so addLayerAndDescribe safely appends + describes
++                                ...(isNewLoad
++                                    ? [addLayerAndDescribe({ ...newLayer, isDataset: true, _v_: Date.now() }, { zoomToLayer: false })]
++                                    : []
++                                ),
++                                ...pageSpecificActions,
++                                ...(isNewLoad ? [setResource({...gnLayer, hasNoGeometry})] : []),
++                                setResourceId(pk),
++                                ...(newLayer?.bboxError
++                                    ? [warningNotification({ title: "gnviewer.invalidBbox", message: "gnviewer.invalidBboxMsg" })]
++                                    : []),
++                                // unblock the Viewer route so the Map plugin actually mounts
++                                // before fitBoundsAfterMapReady fires the deferred zoomToExtent;
++                                // otherwise the ZOOM_TO_EXTENT hook is not registered and the
++                                // fit falls back to legacyZoomToExtent against default state.
++                                loadingResourceConfig(false)
++                            )
+                         ),
++                        ...(shouldBrowseData && !isNewLoad ? [Observable.of(browseData(newLayer))] : []),
+                         fitBoundsAfterMapReady(options.action$, extent)
+                     );
+                 });

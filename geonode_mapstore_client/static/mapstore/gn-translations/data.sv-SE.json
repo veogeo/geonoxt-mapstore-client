@@ -183,6 +183,8 @@
             "goBackTo": "< Go back to { resourceName }",
             "uploadImage": "Click to upload an image",
             "save": "Save",
+            "newVersion": "New Version",
+            "create": "Create",
             "sync": "Sync",
             "close": "Close",
             "share": "Share",
@@ -336,7 +338,9 @@
                 "linkedBy": "Linked By",
                 "linkedTo": "Linked To",
                 "uses": "Uses",
-                "usedBy": "Used By"
+                "usedBy": "Used By",
+                "cloneOf": "Clone Of",
+                "clonedBy": "Cloned By"
             },
             "extent": "Extent",
             "dateFilter": {
