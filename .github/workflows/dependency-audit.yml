@@ -22,7 +22,16 @@ jobs:
         with:
           submodules: recursive
       - name: Verify MapStore2 source
-        run: test "$(git -C geonode_mapstore_client/client/MapStore2 rev-parse HEAD)" = de200ae0bce68bd24e146e84acd981d48115e5ea
+        run: |
+          source_sha="$(git -C geonode_mapstore_client/client/MapStore2 rev-parse HEAD)"
+          # Keep the current cn-vg baseline and the intentional PR #38 update approved.
+          case "$source_sha" in
+            de200ae0bce68bd24e146e84acd981d48115e5ea|36e173bb52b05b7c7a5d2ae3717d95b3a7a90390) ;;
+            *)
+              echo "Unapproved MapStore2 source commit: $source_sha" >&2
+              exit 1
+              ;;
+          esac
       - uses: actions/setup-node@v4
         with:
           node-version: '24.24.0'
