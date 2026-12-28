@@ -2,7 +2,7 @@ name: Resolve MapStore production security candidate
 
 on:
   pull_request:
-    branches: [cn-vg]
+    branches: [cn-vg, apiv4]
     paths:
       - 'veogeo/patches/dependency-overrides.patch'
       - '.github/workflows/dependency-candidate.yml'
