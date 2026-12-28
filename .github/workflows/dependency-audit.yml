@@ -2,7 +2,7 @@ name: Audit pinned MapStore dependencies
 
 on:
   pull_request:
-    branches: [cn-vg]
+    branches: [cn-vg, apiv4]
     paths:
       - '.github/workflows/dependency-audit.yml'
       - '.github/workflows/publish-wheel.yml'
