@@ -1,17 +1,39 @@
-name: Publish GeoNode MapStore client wheel
+name: Publish GeoNoXT MapStore apiv4 wheel
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [apiv4]
+    paths-ignore:
+      - 'docs/**'
 
 permissions:
   contents: write
 
 concurrency:
-  group: cn-vg-mapstore-client-${{ github.ref }}
+  group: apiv4-mapstore-client-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  merge-gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      merged: ${{ steps.check.outputs.merged }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"apiv4\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")] | length")
+          if [[ "$count" -gt 0 ]]; then echo "merged=true" >> "$GITHUB_OUTPUT"; else echo "merged=false" >> "$GITHUB_OUTPUT"; fi
+
   build-and-publish:
+    needs: merge-gate
+    if: needs.merge-gate.outputs.merged == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -19,24 +41,27 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Require cn-vg branch
+      - name: Require apiv4 branch
         run: |
-          if [[ "$GITHUB_REF_NAME" != "cn-vg" ]]; then
-            echo "This overlay build must run from cn-vg (got: $GITHUB_REF_NAME)." >&2
+          if [[ "$GITHUB_REF_NAME" != "apiv4" ]]; then
+            echo "This MapStore client build must run from apiv4 (got: $GITHUB_REF_NAME)." >&2
             exit 1
           fi
 
       - name: Apply GeoNoXT overlay
         run: ./veogeo/apply-overlay.sh
 
+      - name: Verify dataset viewer URLs
+        run: python3 -m unittest discover -s veogeo/tests
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24.x'
+          node-version: '24.24.0'
 
       - name: Install client dependencies
         working-directory: geonode_mapstore_client/client
-        run: npm install
+        run: npm ci --registry=https://registry.npmjs.org/
 
       - name: Lint client
         working-directory: geonode_mapstore_client/client
@@ -61,6 +86,7 @@ jobs:
           python -m build --wheel --outdir dist
           cd dist
           shasum -a 256 *.whl > SHA256SUMS
+          cat SHA256SUMS
 
       - name: Set release tag
         id: release
@@ -76,7 +102,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: GeoNode MapStore client ${{ steps.release.outputs.tag }}
           body: |
-            MapStore production assets built from the `cn-vg` overlay at `${{ github.sha }}`.
+            MapStore production assets built from the `apiv4` overlay at `${{ github.sha }}`.
             The wheel and its SHA-256 checksum are attached to this prerelease.
           prerelease: true
           files: |
