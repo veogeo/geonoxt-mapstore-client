@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the MapStore OIDC plugin and GeoNoXT request-rules API host.
+"""Exercise MapStore OIDC and GeoNoXT request-rules routes in API v4.
 
 With Django, DRF and drf-spectacular installed, run:
   python veogeo/checks/check_api_v4_contract.py --wheel DIST.whl \
@@ -26,11 +26,6 @@ import zipfile
 
 def stage_candidate(read, target):
     paths = [
-        "api/__init__.py",
-        "api/v4/__init__.py",
-        "api/v4/plugin.py",
-        "api/v4/urls.py",
-        "api/v4/views.py",
         "noxt/oidc.py",
         "registry.py",
         "apps.py",
@@ -226,9 +221,12 @@ def check(apps_source):
     for p in ("/api/v4/openapi.json", "/api/v4/"):
         assert hit(p).status_code == 403
     collections = body(hit("/api/v4/", u))["collections"]
-    assert "oidc" in collections and "reqrules" not in collections
+    assert "oidc" not in collections and "reqrules" not in collections
     full = hit("/api/v4/openapi.json", u)
     assert full.status_code == 200, (full.status_code, full.content[:160])
+    oidc_content = body(full)["paths"]["/oidc/config/"]["get"]["responses"]["200"]["content"]
+    assert "application/json" in oidc_content
+    assert "application/vnd.api+json" not in oidc_content
     rules_content = body(full)["paths"]["/reqrules/"]["get"]["responses"]["200"]["content"]
     assert "application/json" in rules_content
     assert "application/vnd.api+json" not in rules_content
