@@ -43,19 +43,23 @@ describe('gnsave epics', () => {
             gnresource: {type: 'geostory'}
         };
         const NUM_ACTIONS = 4;
-        mockAxios.onGet().reply(200, {
-            documents: [
-                {
-                    pk,
-                    title: 'Test title',
-                    thumbnail: 'Test',
-                    src: 'Test src',
-                    description: 'A test',
-                    credits: null,
-                    resource_type: 'video'
-                }
-            ]
-        });
+        mockAxios.onGet().reply((config) => config.url.includes('/configuration/')
+            ? [200, { data: { type: 'resource-configurations', attributes: { configuration: {} } } }]
+            : [200, {
+                data: [{
+                    type: 'resources',
+                    id: String(pk),
+                    attributes: {
+                        'resource-type': 'document',
+                        subtype: 'video',
+                        title: 'Test title',
+                        'thumbnail-url': 'Test',
+                        'download-url': 'Test src',
+                        "abstract": 'A test',
+                        attribution: null
+                    }
+                }]
+            }]);
         testEpic(
             gnSyncComponentsWithResources,
             NUM_ACTIONS,
@@ -98,17 +102,15 @@ describe('gnsave epics', () => {
             gnresource: {type: 'dashboard'}
         };
         const NUM_ACTIONS = 4;
-        mockAxios.onGet().reply(200, {
-            maps: [
-                {
-                    pk,
-                    title: 'Test title',
-                    data: {
-                        map: {}
-                    }
-                }
-            ]
-        });
+        mockAxios.onGet().reply((config) => config.url.includes('/configuration/')
+            ? [200, { data: { type: 'resource-configurations', attributes: { configuration: { map: {} } } } }]
+            : [200, {
+                data: [{
+                    type: 'resources',
+                    id: String(pk),
+                    attributes: { 'resource-type': 'map', title: 'Test title' }
+                }]
+            }]);
         testEpic(
             gnSyncComponentsWithResources,
             NUM_ACTIONS,

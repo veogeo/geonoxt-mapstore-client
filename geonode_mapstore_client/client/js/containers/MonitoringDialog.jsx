@@ -10,7 +10,7 @@ import React from 'react';
 import { connect } from 'react-redux';
 import ConfirmDialog from '@mapstore/framework/components/layout/ConfirmDialog';
 import { setControlProperty } from '@mapstore/framework/actions/controls';
-import { LOGIN_URL } from '@js/api/geonode/v2/constants';
+import { LOGIN_URL } from '@js/api/geonode/v4/constants';
 import { warning as warningNotification } from '@mapstore/framework/actions/notifications';
 import {
     SESSION_MONITORING_DIALOG,

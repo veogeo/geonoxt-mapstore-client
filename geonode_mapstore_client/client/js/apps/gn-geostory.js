@@ -22,7 +22,7 @@ import * as geoNodeMediaApi from '@js/observables/media/geonode';
 import {
     getEndpoints,
     getConfiguration, getAccountInfo
-} from '@js/api/geonode/v2';
+} from '@js/api/geonode/v4';
 import { updateGeoNodeSettings } from '@js/actions/gnsettings';
 import { requestResourceConfig } from '@js/actions/gnresource';
 import gnresourceEpics from '@js/epics/gnresource';

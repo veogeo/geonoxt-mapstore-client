@@ -25,7 +25,7 @@ import {
     getEndpointUrl,
     UPLOADS,
     EXECUTION_REQUEST
-} from '@js/api/geonode/v2/constants';
+} from '@js/api/geonode/v4/constants';
 import { canAddRemoteResource } from '@js/selectors/resource';
 
 function UploadDataset({
@@ -54,8 +54,8 @@ function UploadDataset({
         executionRequest: {
             url: getEndpointUrl(EXECUTION_REQUEST),
             params: {
-                'filter{action}': 'upload',
-                'sort[]': '-created'
+                'filter[action]': 'upload',
+                sort: '-created'
             }
         }
     };
