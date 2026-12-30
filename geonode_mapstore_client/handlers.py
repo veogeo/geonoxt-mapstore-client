@@ -56,7 +56,9 @@ class BaseConfigurationRuleHandler(BaseRequestConfigurationRuleHandler):
                 },
                 {"urlPattern": f"{settings.SITEURL.rstrip('/')}/gs.*", "params": {"access_token": access_token}},
                 {
-                    "urlPattern": f"{settings.SITEURL.rstrip('/')}/api/v2.*",
+                    "urlPattern": (
+                        f"^{re.escape(settings.SITEURL.rstrip('/'))}/api/v(?:2|4)(?:/.*)?(?:[?#].*)?$"
+                    ),
                     "headers": {"Authorization": f"Bearer {access_token}"},
                 },
             ]
