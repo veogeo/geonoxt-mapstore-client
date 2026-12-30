@@ -17,7 +17,7 @@ import {
     getGroups,
     getResourceTypes,
     getUsers
-} from "@js/api/geonode/v4";
+} from "@js/api/geonode/v2";
 import { updateResourceCompactPermissions } from "@js/actions/gnresource";
 import {
     getCompactPermissions,

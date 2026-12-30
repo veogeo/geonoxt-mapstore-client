@@ -14,7 +14,7 @@ import {
     savingResource, saveSuccess
 } from '@js/actions/gnsave';
 import { getViewedResourceType, getGeoNodeResourceDataFromGeoStory, getGeoNodeResourceFromDashboard } from '@js/selectors/resource';
-import { getMapsByPk, getDocumentsByPk } from '@js/api/geonode/v4';
+import { getMapsByPk, getDocumentsByPk } from '@js/api/geonode/v2';
 import { editResource } from '@mapstore/framework/actions/geostory';
 import {
     show as showNotification,

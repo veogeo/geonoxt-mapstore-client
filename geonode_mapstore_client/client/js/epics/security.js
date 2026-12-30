@@ -16,7 +16,7 @@ import {
     LOGOUT
 } from '@mapstore/framework/actions/security';
 import { getRequestRules } from '@js/api/geonode/security';
-import { getUserInfo } from '@js/api/geonode/v4';
+import { getUserInfo } from '@js/api/geonode/v2';
 import {
     RULE_EXPIRED, ruleExpired,
     START_LOGIN_MONITORING,

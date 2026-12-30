@@ -55,7 +55,7 @@ import {
     getResourceByUuid,
     updateDatasetTimeSeries,
     updateResource as updateResourceAPI
-} from '@js/api/geonode/v4';
+} from '@js/api/geonode/v2';
 import { parseDevHostname } from '@js/utils/APIUtils';
 import { v4 as uuid } from 'uuid';
 import {

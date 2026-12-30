@@ -27,8 +27,8 @@ const sampleAssets = [
         "created": "2026-08-27T17:06:28.407146Z",
         "deletable": false,
         "urls": {
-            "download_url": "/api/v4/assets/1/download/",
-            "link": "/api/v4/assets/1/link/"
+            "download_url": "/api/v2/assets/1/download",
+            "link": "/api/v2/assets/1/link"
         }
     },
     {
@@ -39,30 +39,14 @@ const sampleAssets = [
         "created": "2026-08-27T17:06:28.407146Z",
         "deletable": true,
         "urls": {
-            "download_url": "/api/v4/assets/2/download/",
-            "link": "/api/v4/assets/2/link/"
+            "download_url": "/api/v2/assets/2/download",
+            "link": "/api/v2/assets/2/link"
         }
     }
 ];
 
 // resource links containing at least one asset enable the initial assets request
-const assetLinks = [{ link_type: 'data', extension: 'pdf', url: 'http://localhost/api/v4/assets/1/link/' }];
-const jsonApiAssets = {
-    jsonapi: { version: '1.1' },
-    data: sampleAssets.map((asset) => ({
-        type: 'assets',
-        id: String(asset.id),
-        attributes: {
-            title: asset.title,
-            description: asset.description,
-            type: asset.type,
-            created: asset.created,
-            deletable: asset.deletable,
-            'download-url': asset.urls.download_url,
-            link: asset.urls.link
-        }
-    }))
-};
+const assetLinks = [{ link_type: 'data', extension: 'pdf', url: 'http://localhost/api/v2/assets/1/link' }];
 
 const getAssetRows = () => document.querySelectorAll('.gn-details-assets-list .gn-details-assets-item');
 
@@ -96,7 +80,7 @@ describe('DetailsAssets component', () => {
     it('should render 1 row for each asset returned by new endpoint', (done) => {
         const resource = { pk: 10, links: assetLinks };
 
-        mockAxios.onGet(new RegExp(`/api/v4/resources/${resource.pk}/assets/`)).reply(200, jsonApiAssets);
+        mockAxios.onGet(new RegExp(`/api/v2/resources/${resource.pk}/asset`)).reply(200, sampleAssets);
 
         ReactDOM.render(
             <DetailsAssets resource={resource} />,
@@ -122,7 +106,7 @@ describe('DetailsAssets component', () => {
     it('should not request the assets when resource links have no asset', (done) => {
         const resource = { pk: 10, links: [{ link_type: 'image', url: 'http://localhost/uploaded/thumbs/thumb.png' }] };
 
-        mockAxios.onGet(new RegExp(`/api/v4/resources/${resource.pk}/assets/`)).reply(200, jsonApiAssets);
+        mockAxios.onGet(new RegExp(`/api/v2/resources/${resource.pk}/asset`)).reply(200, sampleAssets);
 
         ReactDOM.render(
             <DetailsAssets resource={resource} />,
@@ -145,7 +129,7 @@ describe('DetailsAssets component', () => {
     it('should filter the assets list by title', (done) => {
         const resource = { pk: 10, links: assetLinks };
 
-        mockAxios.onGet(new RegExp(`/api/v4/resources/${resource.pk}/assets/`)).reply(200, jsonApiAssets);
+        mockAxios.onGet(new RegExp(`/api/v2/resources/${resource.pk}/asset`)).reply(200, sampleAssets);
 
         ReactDOM.render(
             <DetailsAssets resource={resource} />,

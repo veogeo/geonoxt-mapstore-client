@@ -1,50 +1,19 @@
-diff --git a/web/client/components/data/download/DownloadDialog.jsx b/web/client/components/data/download/DownloadDialog.jsx
-index 1cc550331..0fc7861a5 100644
 --- a/web/client/components/data/download/DownloadDialog.jsx
 +++ b/web/client/components/data/download/DownloadDialog.jsx
-@@ -264,2 +264,3 @@ DownloadDialog.defaultProps = {
+@@ -262,6 +262,7 @@
+         {name: NETCDF_FORMAT, label: 'NetCDF', type: 'raster', validServices: ['wps']},
+         {name: 'application/json', label: 'GeoJSON', type: 'vector', validServices: ['wps']},
          {name: 'application/zip', label: 'Shapefile', type: 'vector', validServices: ['wps']},
 +        {name: 'application/geopackage+sqlite3', label: 'GeoPackage', type: 'vector', validServices: ['wps']},
          {name: 'text/csv', label: 'CSV', type: 'vector', validServices: ['wps']},
-diff --git a/web/client/epics/layerdownload.js b/web/client/epics/layerdownload.js
-index c79ca53b0..44c45dd1e 100644
---- a/web/client/epics/layerdownload.js
-+++ b/web/client/epics/layerdownload.js
-@@ -77,2 +77,6 @@ const DOWNLOAD_FORMATS_LOOKUP = {
-     "OGR-FileGDB": "OGR-GeoDatabase",
-+    "application/flatgeobuf": "FlatGeobuf",
-+    "geoparquet": "GeoParquet",
-+    "arrow-ipc": "Arrow IPC",
-+    "application/vnd.ogc.fg+json": "JSON-FG",
-     "OGR-GPKG": "OGR-GeoPackage",
-diff --git a/web/client/observables/wps/__tests__/download-test.js b/web/client/observables/wps/__tests__/download-test.js
-index ebc3420a1..d1ce32750 100644
---- a/web/client/observables/wps/__tests__/download-test.js
-+++ b/web/client/observables/wps/__tests__/download-test.js
-@@ -102,2 +102,7 @@ describe('WPS download tests', () => {
-     });
-+    it('requests an unarchived GeoPackage result', () => {
-+        const xml = downloadXML({layerName: 'test:layer', outputFormat: 'application/geopackage+sqlite3'});
-+        expect(xml).toContain('resultFormat');
-+        expect(xml).toContain('application/geopackage+sqlite3');
-+    });
-     it('downloadEstimatorXML', () => {
-diff --git a/web/client/observables/wps/download.js b/web/client/observables/wps/download.js
-index 4b33bc52e..2e729ba60 100644
---- a/web/client/observables/wps/download.js
-+++ b/web/client/observables/wps/download.js
-@@ -85,2 +85,4 @@ export const downloadXML = ({layerName, dataFilter, outputFormat, targetCRS, roi
-         processParameter('outputFormat', processData(literalData(outputFormat))),
-+        ...(outputFormat === 'application/geopackage+sqlite3'
-+            ? [processParameter('resultFormat', processData(literalData(outputFormat)))] : []),
-         ...(ROI ? [processParameter('ROI', roiOrFilterToXML(ROI))] : []),
-diff --git a/web/client/utils/FileFormatUtils.js b/web/client/utils/FileFormatUtils.js
-index fe7bddc1d..41cad184e 100644
+         {name: 'application/wfs-collection-1.0', label: 'GML2', type: 'vector', validServices: ['wps']},
+         {name: 'application/wfs-collection-1.1', label: 'GML3', type: 'vector', validServices: ['wps']}
 --- a/web/client/utils/FileFormatUtils.js
 +++ b/web/client/utils/FileFormatUtils.js
-@@ -67,2 +67,17 @@ const formats = [{
+@@ -66,6 +66,21 @@
+     outputFormat: "OGR-FileGDB",
      extension: "gdb"
-+}, {
+ }, {
 +    outputFormat: "application/geopackage+sqlite3",
 +    extension: "gpkg"
 +}, {
@@ -59,12 +28,39 @@ index fe7bddc1d..41cad184e 100644
 +}, {
 +    outputFormat: "application/vnd.ogc.fg+json",
 +    extension: "json"
++}, {
+     outputFormat: "OGR-GPKG",
+     extension: "gpkg"
  }, {
-diff --git a/web/client/utils/__tests__/FileFormatUtils-test.js b/web/client/utils/__tests__/FileFormatUtils-test.js
-index 7e87a567b..a6ce74486 100644
+--- a/web/client/epics/layerdownload.js
++++ b/web/client/epics/layerdownload.js
+@@ -75,6 +75,10 @@
+     "application/vnd.google-earth.kml+xml": "KML",
+     "OGR-CSV": "OGR-CSV",
+     "OGR-FileGDB": "OGR-GeoDatabase",
++    "application/flatgeobuf": "FlatGeobuf",
++    "geoparquet": "GeoParquet",
++    "arrow-ipc": "Arrow IPC",
++    "application/vnd.ogc.fg+json": "JSON-FG",
+     "OGR-GPKG": "OGR-GeoPackage",
+     "OGR-KML": "OGR-KML",
+     "OGR-MIF": "OGR-MIF",
+--- a/web/client/observables/wps/download.js
++++ b/web/client/observables/wps/download.js
+@@ -83,6 +83,8 @@
+     [
+         processParameter('layerName', processData(literalData(layerName))),
+         processParameter('outputFormat', processData(literalData(outputFormat))),
++        ...(outputFormat === 'application/geopackage+sqlite3'
++            ? [processParameter('resultFormat', processData(literalData(outputFormat)))] : []),
+         ...(ROI ? [processParameter('ROI', roiOrFilterToXML(ROI))] : []),
+         ...(dataFilter ? [processParameter('filter', roiOrFilterToXML(dataFilter))] : []),
+         ...(targetCRS ? [processParameter('targetCRS', processData(literalData(targetCRS)))] : []),
 --- a/web/client/utils/__tests__/FileFormatUtils-test.js
 +++ b/web/client/utils/__tests__/FileFormatUtils-test.js
-@@ -13,2 +13,9 @@ import {getByOutputFormat, NETCDF_FORMAT} from '../FileFormatUtils';
+@@ -11,6 +11,13 @@
+ 
+ 
  describe('FileFormatUtils', () => {
 +    it('uses the correct extensions for geospatial downloads', () => {
 +        expect(getByOutputFormat('application/geopackage+sqlite3').extension).toBe('gpkg');
@@ -74,3 +70,23 @@ index 7e87a567b..a6ce74486 100644
 +        expect(getByOutputFormat('application/vnd.ogc.fg+json').extension).toBe('json');
 +    });
      it('getByOutputFormat custom format', () => {
+         const result = getByOutputFormat("TEST-CSV");
+         expect(result).toExist();
+--- a/web/client/observables/wps/__tests__/download-test.js
++++ b/web/client/observables/wps/__tests__/download-test.js
+@@ -17,6 +17,15 @@
+ } from '../download';
+ 
+ let mockAxios;
++
++describe('GeoPackage download', () => {
++    it('requests an unarchived GeoPackage result', () => {
++        const xml = downloadXML({layerName: 'test:layer', outputFormat: 'application/geopackage+sqlite3'});
++        expect(xml).toContain('resultFormat');
++        expect(xml).toContain('application/geopackage+sqlite3');
++    });
++});
++
+ 
+ const sampleFilter = {
+     type: 'TEXT',

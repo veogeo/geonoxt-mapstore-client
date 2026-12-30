@@ -23,7 +23,7 @@ import {
     getResourceByPk,
     getGeoAppByPk,
     getDocumentByPk,
-    getMapWithLinkedResourcesByPk,
+    getMapByPk,
     getCompactPermissionsByPk,
     setResourceThumbnail,
     setLinkedResourcesByPk,
@@ -32,7 +32,7 @@ import {
     getResourceByTypeAndByPk,
     deleteResourceThumbnail,
     updateResourceExtent
-} from '@js/api/geonode/v4';
+} from '@js/api/geonode/v2';
 import { configureMap, MAP_CONFIG_LOADED } from '@mapstore/framework/actions/config';
 import { isMapInfoOpen } from '@mapstore/framework/selectors/mapInfo';
 import { isLoggedIn, userSelector } from '@mapstore/framework/selectors/security';
@@ -41,8 +41,7 @@ import {
     selectNode,
     showSettings,
     updateNode,
-    hideSettings,
-    ADD_LAYER
+    hideSettings
 } from '@mapstore/framework/actions/layers';
 import {
     setSelectedResource,
@@ -149,7 +148,7 @@ import { setCanEditProjection, setProjectionsConfig } from '@mapstore/framework/
 import { getResolutionsForProjection, getZoomFromResolution } from '@mapstore/framework/utils/MapUtils';
 import { reprojectBbox } from '@mapstore/framework/utils/CoordinatesUtils';
 
-import { LOGIN_URL } from '@js/api/geonode/v4/constants';
+import { LOGIN_URL } from '@js/api/geonode/v2/constants';
 
 // Wait for the Map plugin to finish mounting before dispatching zoomToExtent.
 // Navigating between dataset pages (e.g. dataset_viewer -> dataset_edit_data_viewer)
@@ -159,8 +158,8 @@ import { LOGIN_URL } from '@js/api/geonode/v4/constants';
 // completes; a small post-delay covers the OL component's own componentDidMount.
 // The timer is a fallback for the case where the plugin tree is reused and
 // MAP_PLUGIN_LOAD doesn't re-fire.
-export const fitBoundsAfterMapReady = (action$, extent, subtype) =>
-    extent && subtype !== '3dtiles'
+const fitBoundsAfterMapReady = (action$, extent) =>
+    extent
         ? Observable.race(
             action$.ofType(MAP_PLUGIN_LOAD).filter(a => a.loaded).take(1).delay(100),
             Observable.timer(800)
@@ -229,11 +228,6 @@ const resourceTypes = {
             )
                 .switchMap((response) => {
                     const [mapConfig, gnLayer, newLayer, mapLayerData] = response;
-                    // Reuse tile URLs while the resource revision and style remain unchanged.
-                    // Without a revision, request fresh tiles.
-                    const tileVersion = gnLayer?.last_updated
-                        ? `${gnLayer.last_updated}:${newLayer?.style || ''}`
-                        : Date.now();
                     const {minx, miny, maxx, maxy } = newLayer?.bbox?.bounds || {};
                     const extent = newLayer?.bbox?.bounds && [minx, miny, maxx, maxy ];
                     const hasNoGeometry = gnLayer?.subtype === 'tabular';
@@ -245,6 +239,7 @@ const resourceTypes = {
                         selectNode(newLayer.id, 'layer', false),
                         ...((hasNoGeometry || page === 'dataset_edit_data_viewer')
                             ? [
+                                browseData(newLayer),
                                 ...(hasDownloadPermission ? [] : [setDatasetEditPermissionsError('gnviewer.noEditPermissions')])
                             ]
                             : []),
@@ -263,69 +258,49 @@ const resourceTypes = {
                     const initialView = extent
                         ? getApproximateViewForExtent(extent, projection)
                         : { zoom: DATASET_FALLBACK_ZOOM };
-                    if (subtype === '3dtiles' && Number.isFinite(initialView.zoom)) {
-                        initialView.zoom = Math.min(initialView.zoom, 18);
-                    }
-
-                    const shouldBrowseData = hasNoGeometry || page === 'dataset_edit_data_viewer';
-                    // On a new dataset load, browseData can run before ADD_LAYER_AND_DESCRIBE
-                    // has put the layer in the MapStore layer state. The feature grid then
-                    // loads its schema, but its first page query has no selected WFS layer
-                    // and silently stays empty. Subscribe before emitting the setup actions
-                    // and start the grid only once that exact layer has been added.
-                    const browseDataAfterLayer$ = shouldBrowseData && isNewLoad
-                        ? options.action$.ofType(ADD_LAYER)
-                            .filter(({ layer } = {}) => layer?.id === newLayer.id)
-                            .take(1)
-                            .map(() => browseData(newLayer))
-                        : Observable.empty();
 
                     return Observable.concat(
-                        Observable.merge(
-                            browseDataAfterLayer$,
-                            Observable.of(
-                                configureMap({
-                                    ...mapConfig,
-                                    map: {
-                                        ...mapConfig.map,
-                                        ...mapLayerData?.mapConfig?.map,
-                                        ...initialView,
-                                        visualizationMode: ['3dtiles'].includes(subtype) ? VisualizationModes._3D : VisualizationModes._2D,
-                                        // on same-resource navigation the layer is already described;
-                                        // on new loads it is added via addLayerAndDescribe below
-                                        layers: [
-                                            ...mapConfig.map.layers,
-                                            ...(!isNewLoad ? [{ ...newLayer, isDataset: true, _v_: tileVersion }] : [])
-                                        ]
-                                    }
-                                }),
-                                // Always dispatch — an undefined payload resets the slice so a
-                                // projection list from a previously-loaded dataset does not leak
-                                // into a dataset that has no persisted crsSelector config.
-                                setProjectionsConfig(mapLayerData?.mapConfig?.crsSelector),
-                                setControlProperty('toolbar', 'expanded', false),
-                                forceUpdateMapLayout(),
-                                // on new loads: configureMap (= MAP_CONFIG_LOADED) has already updated
-                                // the layers state, so addLayerAndDescribe safely appends + describes
-                                ...(isNewLoad
-                                    ? [addLayerAndDescribe({ ...newLayer, isDataset: true, _v_: tileVersion }, { zoomToLayer: false })]
-                                    : []
-                                ),
-                                ...pageSpecificActions,
-                                ...(isNewLoad ? [setResource({...gnLayer, hasNoGeometry})] : []),
-                                setResourceId(pk),
-                                ...(newLayer?.bboxError
-                                    ? [warningNotification({ title: "gnviewer.invalidBbox", message: "gnviewer.invalidBboxMsg" })]
-                                    : []),
-                                // unblock the Viewer route so the Map plugin actually mounts
-                                // before fitBoundsAfterMapReady fires the deferred zoomToExtent;
-                                // otherwise the ZOOM_TO_EXTENT hook is not registered and the
-                                // fit falls back to legacyZoomToExtent against default state.
-                                loadingResourceConfig(false)
-                            )
+                        Observable.of(
+                            configureMap({
+                                ...mapConfig,
+                                map: {
+                                    ...mapConfig.map,
+                                    ...mapLayerData?.mapConfig?.map,
+                                    ...initialView,
+                                    visualizationMode: ['3dtiles'].includes(subtype) ? VisualizationModes._3D : VisualizationModes._2D,
+                                    // on same-resource navigation the layer is already described;
+                                    // on new loads it is added via addLayerAndDescribe below
+                                    layers: [
+                                        ...mapConfig.map.layers,
+                                        ...(!isNewLoad ? [{ ...newLayer, isDataset: true, _v_: Date.now() }] : [])
+                                    ]
+                                }
+                            }),
+                            // Always dispatch — an undefined payload resets the slice so a
+                            // projection list from a previously-loaded dataset does not leak
+                            // into a dataset that has no persisted crsSelector config.
+                            setProjectionsConfig(mapLayerData?.mapConfig?.crsSelector),
+                            setControlProperty('toolbar', 'expanded', false),
+                            forceUpdateMapLayout(),
+                            // on new loads: configureMap (= MAP_CONFIG_LOADED) has already updated
+                            // the layers state, so addLayerAndDescribe safely appends + describes
+                            ...(isNewLoad
+                                ? [addLayerAndDescribe({ ...newLayer, isDataset: true, _v_: Date.now() }, { zoomToLayer: false })]
+                                : []
+                            ),
+                            ...pageSpecificActions,
+                            ...(isNewLoad ? [setResource({...gnLayer, hasNoGeometry})] : []),
+                            setResourceId(pk),
+                            ...(newLayer?.bboxError
+                                ? [warningNotification({ title: "gnviewer.invalidBbox", message: "gnviewer.invalidBboxMsg" })]
+                                : []),
+                            // unblock the Viewer route so the Map plugin actually mounts
+                            // before fitBoundsAfterMapReady fires the deferred zoomToExtent;
+                            // otherwise the ZOOM_TO_EXTENT hook is not registered and the
+                            // fit falls back to legacyZoomToExtent against default state.
+                            loadingResourceConfig(false)
                         ),
-                        ...(shouldBrowseData && !isNewLoad ? [Observable.of(browseData(newLayer))] : []),
-                        fitBoundsAfterMapReady(options.action$, extent, subtype)
+                        fitBoundsAfterMapReady(options.action$, extent)
                     );
                 });
         }
@@ -334,7 +309,7 @@ const resourceTypes = {
         resourceObservable: (pk, options) =>
             Observable.defer(() =>  axios.all([
                 getNewMapConfiguration(),
-                getMapWithLinkedResourcesByPk(pk)
+                getMapByPk(pk)
                     .then((resource) => {
                         const mapViewers = get(resource, 'linked_resources.linked_to', [])
                             .find(({ resource_type: type } = {}) => type === ResourceTypes.VIEWER);
@@ -342,7 +317,7 @@ const resourceTypes = {
                         // we should not use the associated viewer
                         const { query } = url.parse(window.location.href, true);
                         return !query.config && mapViewers?.pk
-                            ? axios.all([{...resource}, getGeoAppByPk(mapViewers?.pk)])
+                            ? axios.all([{...resource}, getGeoAppByPk(mapViewers?.pk, {api_preset: 'catalog_list', include: ['data', 'linked_resources']})])
                             : Promise.resolve([{...resource}]);
                     })
             ]))
@@ -418,7 +393,7 @@ const resourceTypes = {
                             // see fitBoundsAfterMapReady comment.
                             loadingResourceConfig(false)
                         ),
-                        fitBoundsAfterMapReady(options.action$, extent, quryDatasetSubtype)
+                        fitBoundsAfterMapReady(options.action$, extent)
                     );
                 });
         }
@@ -600,6 +575,7 @@ export const gnViewerRequestNewResourceConfig = (action$, store) =>
                     search: `?next=${getCataloguePath('/catalogue')}${pathname ? `/#${pathname}` : ''}`
                 });
                 window.location.href = formattedUrl;
+                window.reload();
                 return Observable.empty();
             }
 
@@ -703,8 +679,7 @@ export const gnViewerSetNewResourceThumbnail = (action$, store) =>
 
             return Observable.defer(() => deleteThumbnail ? deleteResourceThumbnail(resourceIDThumbnail) : setResourceThumbnail(resourceIDThumbnail, body))
                 .switchMap((res) => {
-                    const thumbnailUrl = res?.thumbnail_url;
-                    return Observable.of(updateResourceProperties({ ...currentResource, thumbnail_url: thumbnailUrl, thumbnailChanged: false, updatingThumbnail: false }), updateResource({ ...currentResource, thumbnail_url: thumbnailUrl }),
+                    return Observable.of(updateResourceProperties({ ...currentResource, thumbnail_url: res.thumbnail_url, thumbnailChanged: false, updatingThumbnail: false }), updateResource({ ...currentResource, thumbnail_url: res.thumbnail_url }),
                         successNotification({ title: successMsgId, message: successMsgId }));
                 }).catch((error) => {
                     return Observable.of(
@@ -881,15 +856,6 @@ export const gnSelectResourceEpic = (action$, store) =>
                 );
         });
 
-export const gnNotifyFeatureSave = (action$) =>
-    action$.ofType(SAVE_SUCCESS)
-        .map(() => successNotification({
-            title: "saveDialog.saveSuccessTitle",
-            message: "saveDialog.saveSuccessMessage",
-            autoDismiss: 5,
-            position: 'tc'
-        }));
-
 export const gnUpdateResourceExtent = (action$, store) =>
     action$.ofType(UPDATE_RESOURCE_EXTENT, SAVE_SUCCESS)
         .switchMap((action) => {
@@ -963,6 +929,5 @@ export default {
     gnManageLinkedResource,
     gnSelectResourceEpic,
     gnUpdateResourceExtent,
-    gnNotifyFeatureSave,
     gnUpdateEditProjectionEpic
 };

@@ -29,7 +29,7 @@
     "lint:ci": "eslint js --ext .jsx,.js",
     "docs": "jsdoc -r js/plugins js/utils/AppUtils.js ./README.md -d ../../docs -u ../../tutorials -t ./docs-template",
     "clean": "node build-scripts/clean.js",
-    "postinstall": "node MapStore2/utility/build/postInstall.js && node ../../veogeo/fix-query-string-decoder.cjs",
+    "postinstall": "node MapStore2/utility/build/postInstall.js",
     "updateDevDeps": "node build-scripts/updateDevDependencies.js"
   },
   "author": "GeoSolutions",
@@ -109,22 +109,6 @@
     "react-helmet": "6.1.0",
     "react-intl": "2.3.0",
     "react-router-dom": "4.1.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
-  },
-  "overrides": {
-    "tar": "8.1.10",
-    "underscore": "1.13.8",
-    "jsonpath": "1.3.0",
-    "lodash": "4.18.1",
-    "immutable@3": "3.8.4",
-    "linkify-it": "5.0.4",
-    "decode-uri-component": "0.5.1",
-    "minimatch@3": "3.1.5",
-    "node-fetch@2": "2.7.0",
-    "@znemz/cesium-navigation": {"markdown-it": "14.3.4"},
-    "@geosolutions/geostyler-sld-parser": {"xml2js": "0.6.2"},
-    "isomorphic-fetch": {"node-fetch": "2.7.0"},
-    "fetch-ponyfill": {"node-fetch": "2.7.0"},
-    "jszip@3": "3.10.2"
+    "xlsx": "0.18.5"
   }
 }

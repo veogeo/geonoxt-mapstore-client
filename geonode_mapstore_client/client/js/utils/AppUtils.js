@@ -28,8 +28,6 @@ import isFunction from 'lodash/isFunction';
 
 import url from 'url';
 import axios from '@mapstore/framework/libs/ajax';
-import { startOidcTokenRefresh } from '@js/noxt/oidc/OidcTokenRefresh';
-import { installOidcRequestInterceptor } from '@js/noxt/oidc/GeoServerAuth';
 import moment from 'moment';
 import { addLocaleData } from 'react-intl';
 import { setViewer } from '@mapstore/framework/utils/MapInfoUtils';
@@ -67,8 +65,6 @@ export function getVersion() {
 }
 
 export function initializeApp() {
-
-    installOidcRequestInterceptor(axios);
 
     // Set X-CSRFToken in axios;
     axios.defaults.xsrfHeaderName = "X-CSRFToken";
@@ -192,12 +188,10 @@ export function setupConfiguration({
     setConfigProp('locale', locale);
     const geoNodeResourcesInfo = getConfigProp('geoNodeResourcesInfo') || {};
     setConfigProp('geoNodeResourcesInfo', { ...geoNodeResourcesInfo, ...resourcesTotalCount });
-    // GeoNode's session userinfo is valid even when optional OIDC bearer auth is disabled.
-    // Keep its permissions in MapStore security state; only the token itself is optional.
-    const securityState = user
+    const securityState = user?.access_token
         ? {
             security: {
-                user,
+                user: user,
                 token: user.access_token
             }
         }
@@ -327,9 +321,6 @@ export function setupConfiguration({
             settings: localConfig.geoNodeSettings,
             MapStoreAPI: window.MapStoreAPI,
             onStoreInit: (store) => {
-                if (user?.oidc_config && user?.access_token && store.dispatch) {
-                    startOidcTokenRefresh(user.oidc_config, user.access_token, store);
-                }
                 if (store.addActionListener) {
                     store.addActionListener((action) => {
                         const act = action.type === 'PERFORM_ACTION' && action.action || action; // Needed to works also in debug

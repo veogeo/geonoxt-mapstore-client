@@ -14,11 +14,11 @@ import Rx from "rxjs";
 import { setEditPermissionStyleEditor, INIT_STYLE_SERVICE } from "@mapstore/framework/actions/styleeditor";
 import { getSelectedLayer, layersSelector } from "@mapstore/framework/selectors/layers";
 import { getConfigProp } from "@mapstore/framework/utils/ConfigUtils";
-import { getDatasetsByPk, getDatasetByPk } from '@js/api/geonode/v4';
+import { getDatasetsByPk, getDatasetByPk } from '@js/api/geonode/v2';
 import { MAP_CONFIG_LOADED } from '@mapstore/framework/actions/config';
 import { setPermission } from '@mapstore/framework/actions/featuregrid';
 import { SELECT_NODE, updateNode, ADD_LAYER } from '@mapstore/framework/actions/layers';
-import { SET_SELECTED_LAYER, setSelectedDatasetPermissions, setSelectedLayer, updateLayerDataset, setLayerDataset } from '@js/actions/gnresource';
+import { setSelectedDatasetPermissions, setSelectedLayer, updateLayerDataset, setLayerDataset } from '@js/actions/gnresource';
 import { updateMapLayoutEpic as msUpdateMapLayoutEpic } from '@mapstore/framework/epics/maplayout';
 import isEmpty from 'lodash/isEmpty';
 import uniq from 'lodash/uniq';
@@ -41,14 +41,12 @@ import { ResourceTypes } from '@mapstore/framework/utils/GeoNodeUtils';
  * Handles checking and for permissions of a layer when its selected
  */
 export const gnCheckSelectedDatasetPermissions = (action$, { getState } = {}) =>
-    action$.ofType(SELECT_NODE, INIT_STYLE_SERVICE, SET_SELECTED_LAYER)
+    action$.ofType(SELECT_NODE, INIT_STYLE_SERVICE)
         .filter(({ nodeType }) => nodeType && nodeType === "layer" && !getConfigProp("disableCheckEditPermissions")
         || !nodeType && !getConfigProp("disableCheckEditPermissions"))
-        .switchMap((action) => {
+        .switchMap(() => {
             const state = getState() || {};
-            const layer = action.type === SET_SELECTED_LAYER
-                ? action.layer
-                : getSelectedLayer(state) || state?.gnresource?.selectedLayer;
+            const layer = getSelectedLayer(state);
             const permissions = layer?.perms || [];
             const resourceType = getViewedResourceType(state);
             const resourcePerms = getResourcePerms(state);
@@ -63,13 +61,13 @@ export const gnCheckSelectedDatasetPermissions = (action$, { getState } = {}) =>
                     setPermission({canEdit}),
                     setEditPermissionStyleEditor(canEditStyles),
                     setSelectedDatasetPermissions(permissions),
-                    ...(action.type === SET_SELECTED_LAYER ? [] : [setSelectedLayer(layer)])
+                    setSelectedLayer(layer)
                 )
                 : Rx.Observable.of(
                     setPermission({canEdit: false}),
                     setEditPermissionStyleEditor(false),
                     setSelectedDatasetPermissions([]),
-                    ...(action.type === SET_SELECTED_LAYER ? [] : [setSelectedLayer(null)])
+                    setSelectedLayer(null)
                 );
         });
 

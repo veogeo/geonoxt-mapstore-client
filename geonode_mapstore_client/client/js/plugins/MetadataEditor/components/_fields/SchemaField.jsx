@@ -163,25 +163,17 @@ const SchemaField = (props) => {
                 return onChange(_selected);
             },
             loadOptions: ({ q, config, ...params }) => {
-                const pageNumber = Number(params.page) || 1;
-                const pageSize = Number(params.pageSize) || 25;
                 return axios.get(autocompleteUrl, {
                     ...config,
                     params: {
+                        ...params,
                         ...(q && { [queryKey]: q }),
-                        'page[number]': pageNumber,
-                        'page[size]': pageSize
+                        page: params.page
                     }
                 }).then(({ data }) => {
-                    const isJsonApi = Array.isArray(data?.data);
-                    const responseResults = isJsonApi
-                        ? data.data.map(({ id, attributes = {} }) => isSchemaItemString
-                            ? attributes.label
-                            : { id, label: attributes.label })
-                        : data?.[resultsKey] || [];
                     return {
-                        isNextPageAvailable: isJsonApi ? !!data.links?.next : !!data.pagination?.more,
-                        results: responseResults.map((result) => {
+                        isNextPageAvailable: !!data.pagination?.more,
+                        results: data?.[resultsKey].map((result) => {
                             return {
                                 selectOption: {
                                     result,

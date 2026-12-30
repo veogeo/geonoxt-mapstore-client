@@ -7,7 +7,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { deleteExecutionRequest, getExecutionRequests } from '@js/api/geonode/v4';
+import axios from '@mapstore/framework/libs/ajax';
+import { deleteExecutionRequest } from '@js/api/geonode/v2';
 import { getUploadFileName } from '@js/utils/UploadUtils';
 
 const useExecutionRequest = ({
@@ -27,12 +28,15 @@ const useExecutionRequest = ({
     useEffect(() => {
         isMounted.current = true;
         const updateExecutions = () => {
-            getExecutionRequests({
-                ...(api?.params || {}),
-                pageSize: 100
+            axios.get(api.url, {
+                params: {
+                    page_size: 9999,
+                    ...api.params
+                }
             })
-                .then(({ requests: newRequests = [] }) => {
+                .then(({ data }) => {
                     if (isMounted.current) {
+                        const newRequests = data?.requests || [];
                         const tmpRequests = (_props.current.requests || [])
                             .filter((request) => request['@tmp']
                             && !newRequests.some(({ exec_id: execId }) => execId === request.exec_id));
@@ -60,7 +64,7 @@ const useExecutionRequest = ({
                 ...uploads.map(({ data, upload }) => {
                     return {
                         '@tmp': true,
-                        exec_id: data.execution_id || data?.data?.id,
+                        exec_id: data.execution_id,
                         name: getUploadFileName({ upload }, true),
                         created: Date.now(),
                         status: 'running'

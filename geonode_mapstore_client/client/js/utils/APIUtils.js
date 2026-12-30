@@ -53,9 +53,9 @@ const getGeoNodeTargetHostname = () => {
     if (geoNodeTargetHostname) {
         return geoNodeTargetHostname;
     }
-    const endpointV4 = getGeoNodeLocalConfig('geoNodeApi.endpointV4', '/api/v4/');
-    if (endpointV4) {
-        const { hostname } = url.parse(endpointV4);
+    const endpointV2 = getGeoNodeLocalConfig('geoNodeApi.endpointV2');
+    if (endpointV2) {
+        const { hostname } = url.parse(endpointV2);
         if (hostname) {
             geoNodeTargetHostname = hostname;
         }

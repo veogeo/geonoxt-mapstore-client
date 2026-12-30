@@ -15,7 +15,7 @@ import { Glyphicon } from 'react-bootstrap';
 
 import Message from '@mapstore/framework/components/I18N/Message';
 import Button from '@mapstore/framework/components/layout/Button';
-import { getGeoApps } from '@js/api/geonode/v4';
+import { getGeoApps } from '@js/api/geonode/v2';
 import { getDefaultPluginsConfig } from '@js/api/geonode/config';
 import { setControlProperty } from '@mapstore/framework/actions/controls';
 import contextcreatorEpics from '@js/epics/contextcreator';
