@@ -51,7 +51,7 @@ import {
     getConfiguration,
     getEndpoints,
     getAccountInfo
-} from '@js/api/geonode/v2';
+} from '@js/api/geonode/v4';
 
 import {
     setupConfiguration,

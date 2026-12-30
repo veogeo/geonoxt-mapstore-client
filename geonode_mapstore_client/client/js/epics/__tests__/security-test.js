@@ -61,7 +61,7 @@ describe('security epics', () => {
 
             const testState = {};
 
-            mockAxios.onGet(new RegExp('/api/v2/reqrules')).reply(200, mockRules);
+            mockAxios.onGet(new RegExp('/api/v4/reqrules/')).reply(200, mockRules);
 
             testEpic(
                 gnUpdateRequestConfigurationRulesEpic,
@@ -96,7 +96,7 @@ describe('security epics', () => {
 
             const testState = {};
 
-            mockAxios.onGet(new RegExp('/api/v2/reqrules')).reply(200, mockRules);
+            mockAxios.onGet(new RegExp('/api/v4/reqrules/')).reply(200, mockRules);
 
             testEpic(
                 gnUpdateRequestConfigurationRulesEpic,
@@ -135,7 +135,7 @@ describe('security epics', () => {
                 }
             };
 
-            mockAxios.onGet(new RegExp('/api/v2/reqrules')).reply(200, mockRules);
+            mockAxios.onGet(new RegExp('/api/v4/reqrules/')).reply(200, mockRules);
 
             testEpic(
                 gnUpdateRequestConfigurationRulesEpic,
@@ -159,7 +159,7 @@ describe('security epics', () => {
             const NUM_ACTIONS = 1;
             const testState = {};
 
-            mockAxios.onGet(new RegExp('/api/v2/reqrules')).reply(500, { error: 'Server error' });
+            mockAxios.onGet(new RegExp('/api/v4/reqrules/')).reply(500, { error: 'Server error' });
 
             testEpic(
                 gnUpdateRequestConfigurationRulesEpic,
@@ -206,7 +206,7 @@ describe('security epics', () => {
 
             const testState = {};
 
-            mockAxios.onGet(new RegExp('/api/v2/reqrules')).reply(200, mockRules);
+            mockAxios.onGet(new RegExp('/api/v4/reqrules/')).reply(200, mockRules);
 
             testEpic(
                 gnUpdateRequestConfigurationRulesEpic,
@@ -237,7 +237,7 @@ describe('security epics', () => {
 
             const testState = {};
 
-            mockAxios.onGet(new RegExp('/api/v2/reqrules')).reply(200, mockRules);
+            mockAxios.onGet(new RegExp('/api/v4/reqrules/')).reply(200, mockRules);
 
             testEpic(
                 gnUpdateRequestConfigurationRulesEpic,
