@@ -22,6 +22,7 @@ apply_patch "$repo_root" "$overlay_root/patches/geonoxt-v4-and-dataset-grid.patc
 apply_patch "$repo_root" "$overlay_root/patches/geonode-oidc-integration.patch"
 apply_patch "$repo_root" "$overlay_root/patches/metadata-embed-frame-policy.patch"
 apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-cog-detail-url.patch"
+apply_patch "$mapstore_core" "$overlay_root/patches/mapstore-geonode-api-v4.patch"
 mkdir -p "$repo_root/geonode_mapstore_client/noxt"
 cp -R "$overlay_root/src/python/geonode_mapstore_client/noxt/." "$repo_root/geonode_mapstore_client/noxt/"
 mkdir -p "$repo_root/geonode_mapstore_client/client/js/noxt/oidc"
@@ -30,7 +31,6 @@ apply_patch "$repo_root" "$overlay_root/patches/mapstore-viewer-lifecycle.patch"
 apply_patch "$repo_root" "$overlay_root/patches/stable-layer-cache-version.patch"
 apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-skip-2d-zoom.patch"
 apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-camera-limit.patch"
-apply_patch "$repo_root" "$overlay_root/patches/gsxt-style-rest-print.patch"
 apply_patch "$repo_root" "$overlay_root/patches/mapstore-direct-geoserver.patch"
 apply_patch "$repo_root" "$overlay_root/patches/feature-save-notification.patch"
 
@@ -58,10 +58,8 @@ apply_patch "$repo_root" "$overlay_root/patches/client-build-cache-version.patch
 apply_patch "$mapstore_core" "$overlay_root/patches/catalogue-touch-link.patch"
 apply_patch "$mapstore_core" "$overlay_root/patches/catalogue-touch-style.patch"
 
-# Replace the vulnerable SheetJS npm release with the pinned upstream tarball.
-apply_patch "$repo_root" "$overlay_root/patches/sheetjs-security-update.patch"
-apply_patch "$repo_root" "$overlay_root/patches/dependency-overrides.patch"
-apply_patch "$repo_root" "$overlay_root/patches/query-string-decoder-install.patch"
+# Security dependency overrides, the SheetJS tarball and query-string decoder
+# install hook are now committed in the client package manifest.
 
 # Pin Patcher in the isolated MapStore2 checkout.
 apply_patch "$mapstore_core" "$overlay_root/patches/patcher-source-pin.patch"

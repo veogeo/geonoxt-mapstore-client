@@ -10,7 +10,7 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import url from 'url';
 import useIsMounted from '@mapstore/framework/hooks/useIsMounted';
-import { setFavoriteResource } from '@js/api/geonode/v2';
+import { setFavoriteResource } from '@js/api/geonode/v4';
 import { castArray } from 'lodash';
 
 /**

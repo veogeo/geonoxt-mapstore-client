@@ -22,7 +22,7 @@ import {
     getUploadProperty
 } from "@js/utils/UploadUtils";
 import get from "lodash/get";
-import { getEndpointUrl } from "@js/api/geonode/v2/constants";
+import { getEndpointUrl } from "@js/api/geonode/v4/constants";
 import { isArray } from "lodash";
 
 function getUserResourceName(user) {

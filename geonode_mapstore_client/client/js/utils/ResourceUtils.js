@@ -336,7 +336,7 @@ export const getResourceStatuses = (resource, userInfo) => {
 };
 
 
-export let availableResourceTypes; // resource types utils to be imported intoby @js/api/geonode/v2, Share plugin and anywhere else needed
+export let availableResourceTypes; // resource types utils to be imported intoby @js/api/geonode/v4, Share plugin and anywhere else needed
 /**
  * A setter funtion to assign a value to availableResourceTypes
  * @param {*} value Value to be assign to availableResourceTypes (gotten from resource_types response payload)

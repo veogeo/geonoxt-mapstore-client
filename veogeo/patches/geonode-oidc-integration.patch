@@ -200,7 +200,7 @@ index 56ec4f6cc..73e15adc9 100644
 +            if getattr(settings, "SITEURL", ""):
 +                rules.extend([
 +                    {
-+                        "urlPattern": f"^(?:{geonode_url})?/api/v2(?:/.*)?(?:[?#].*)?$",
++                        "urlPattern": f"^(?:{geonode_url})?/api/v(?:2|4)(?:/.*)?(?:[?#].*)?$",
 +                        "headers": {"Authorization": "Bearer ${securityToken}"},
 +                    },
 +                    {
