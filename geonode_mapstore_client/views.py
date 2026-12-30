@@ -8,12 +8,10 @@ from django.utils.translation.trans_real import get_language_from_request
 from django.utils.translation import gettext_lazy as _
 from django.core.exceptions import PermissionDenied
 from dateutil import parser
-from django.views.decorators.clickjacking import xframe_options_exempt
 from django.conf import settings
 from django.templatetags.static import static
 from rest_framework.response import Response
 from django.core.cache import cache
-from .noxt import OIDCClientConfigView
 
 def _parse_value(value, schema):
     schema_type = schema.get('type')
@@ -141,7 +139,6 @@ def metadata(request, pk, template="geonode-mapstore-client/metadata.html"):
         context={"resource": resource, "metadata_groups": metadata_groups},
     )
 
-@xframe_options_exempt
 def metadata_embed(request, pk):
     return metadata(request, pk, template="geonode-mapstore-client/metadata_embed.html")
 

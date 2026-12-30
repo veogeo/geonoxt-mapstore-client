@@ -1,4 +1,4 @@
-name: Publish GeoNoXT MapStore wheel (manual)
+name: Publish GeoNoXT MapStore apiv4 wheel (manual)
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: cn-vg-manual-mapstore-client-${{ github.ref }}
+  group: apiv4-manual-mapstore-client-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -19,10 +19,10 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Require cn-vg branch
+      - name: Require apiv4 branch
         run: |
-          if [[ "$GITHUB_REF_NAME" != "cn-vg" ]]; then
-            echo "This MapStore client build must run from cn-vg (got: $GITHUB_REF_NAME)." >&2
+          if [[ "$GITHUB_REF_NAME" != "apiv4" ]]; then
+            echo "This MapStore client build must run from apiv4 (got: $GITHUB_REF_NAME)." >&2
             exit 1
           fi
 
@@ -80,7 +80,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: GeoNode MapStore client ${{ steps.release.outputs.tag }}
           body: |
-            Manual MapStore wheel built from the `cn-vg` overlay at `${{ github.sha }}`.
+            Manual MapStore wheel built from the `apiv4` overlay at `${{ github.sha }}`.
             The wheel and its SHA-256 checksum are attached to this prerelease.
           prerelease: true
           files: |

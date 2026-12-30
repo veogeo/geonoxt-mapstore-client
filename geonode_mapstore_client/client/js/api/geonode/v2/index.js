@@ -38,12 +38,8 @@ import {
     getEndpointUrl,
     getQueryParams,
     UPLOADS,
-    USER_INFO,
-    OIDC_CONFIG
+    USER_INFO
 } from './constants';
-import { getOidcAccessToken } from '@js/noxt/oidc/OidcTokenUtils';
-import { loadOidcClientConfig } from '@js/noxt/oidc/OidcClientConfig';
-import { getOidcAccountInfo } from '@js/noxt/oidc/account';
 
 
 export const getEndpoints = cGetEndpoints;
@@ -482,11 +478,8 @@ export const getUserByPk = (pk, apikey) => {
         .then(({ data }) => data.user);
 };
 
-export const getUserInfo = (apikey, accessToken) => {
+export const getUserInfo = (apikey) => {
     return axios.get(getEndpointUrl(USER_INFO), {
-        headers: {
-            ...(accessToken && { Authorization: `Bearer ${accessToken}` })
-        },
         params: {
             ...(apikey && { apikey })
         }
@@ -496,17 +489,10 @@ export const getUserInfo = (apikey, accessToken) => {
 
 export const getAccountInfo = () => {
     const apikey = getApiToken();
-    return loadOidcClientConfig(getEndpointUrl(OIDC_CONFIG)).catch(() => null)
-        .then(async(oidcConfig) => {
-            if (!oidcConfig) return null;
-            if (oidcConfig?.enabled) {
-                return getOidcAccountInfo(oidcConfig, getOidcAccessToken,
-                    (accessToken) => getUserInfo(null, accessToken));
-            }
-            const info = await getUserInfo(apikey).catch(() => null);
-            if (!info) return null;
-            const { preferred_username: username, sub } = info;
-            const pk = Number.isNaN(Number(sub)) ? sub : Number(sub);
+    return getUserInfo(apikey)
+        .then((info) => {
+            let {preferred_username: username, sub: pk } = info;
+            pk = Number.isNaN(Number(pk)) ? pk : Number(pk);
             return {
                 ...info,
                 pk,

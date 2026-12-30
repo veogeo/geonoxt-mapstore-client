@@ -18,7 +18,7 @@ import history from '@mapstore/framework/stores/History';
 import ErrorFallback from '@js/components/ErrorFallback';
 import MonitoringDialog from '@js/containers/MonitoringDialog';
 import url from 'url';
-import { LOGIN_URL } from '@js/api/geonode/v4/constants';
+import { LOGIN_URL } from '@js/api/geonode/v2/constants';
 
 export const withRoutes = (routes) => (Component) => {
     const WithRoutes = forwardRef((props, ref) => {

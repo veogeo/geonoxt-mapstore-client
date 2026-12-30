@@ -155,30 +155,18 @@
                 searchLoading.style.visibility = 'visible';
                 timeout = setTimeout(function() {
                     {% block searchbar_url_suggestion %}
-                    const apiRoot = window.__GEONODE_CONFIG__?.localConfig?.geoNodeApi?.endpointV4 || '/api/v4/';
-                    const url = apiRoot.replace(/\/?$/, '/') + 'resources/' +
-                    '?page[number]=' + options.page +
-                    '&page[size]=20' +
-                    '&filter[search]=' + encodeURIComponent(options.value || '') +
-                    '&filter[metadata-only]=false';
+                    const url = '/api/v2/resources' +
+                    '?page=' + options.page +
+                    '&search=' + options.value +
+                    '&search_index=' + window.__GEONODE_CONFIG__?.localConfig?.geoNodeSettings?.resourcesSearchIndex +
+                    '&filter{metadata_only}=false';
                     {% endblock %}
                     request = $.ajax({
                         url: url,
                         type: 'GET',
                         dataType: 'json',
                         success: function(response) {
-                            const resources = (response?.data || []).map((item) => {
-                                const attributes = Object.keys(item.attributes || {}).reduce((result, key) => ({
-                                    ...result,
-                                    [key.replace(/-([a-z])/g, (_match, letter) => `_${letter}`)]: item.attributes[key]
-                                }), {});
-                                return {
-                                    ...attributes,
-                                    pk: Number(item.id),
-                                    resource_type: attributes.application_type || attributes.resource_type
-                                };
-                            });
-                            options.resolve({ resources, total: response?.meta?.page?.total || 0 });
+                            options.resolve(response);
                             request = null;
                             timeout = null;
                             loading = false;

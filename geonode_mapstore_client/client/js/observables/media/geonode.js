@@ -10,7 +10,7 @@ import {
     getMaps,
     getDocumentsByDocType,
     getMapByPk
-} from '@js/api/geonode/v4';
+} from '@js/api/geonode/v2';
 import { parseMapConfig, parseDocumentConfig } from '@js/utils/ResourceUtils';
 
 /*

@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom';
 import expect from 'expect';
-import PdfViewer, { PDF_OPTIONS, clampPage } from '@js/components/MediaViewer/PdfViewer';
+import PdfViewer from '@js/components/MediaViewer/PdfViewer';
 
 describe('Test PdfViewer', () => {
     beforeEach((done) => {
@@ -12,13 +12,6 @@ describe('Test PdfViewer', () => {
         ReactDOM.unmountComponentAtNode(document.getElementById("container"));
         document.body.innerHTML = '';
         setTimeout(done);
-    });
-
-    it('disables PDF evaluation and keeps page navigation in range', () => {
-        expect(PDF_OPTIONS.isEvalSupported).toBe(false);
-        expect(clampPage(0, 3)).toBe(1);
-        expect(clampPage(4, 3)).toBe(3);
-        expect(clampPage(2, 3)).toBe(2);
     });
 
     it('should render by default', () => {

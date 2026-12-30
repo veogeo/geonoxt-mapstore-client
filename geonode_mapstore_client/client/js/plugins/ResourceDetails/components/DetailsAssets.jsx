@@ -22,7 +22,7 @@ import Loader from '@mapstore/framework/components/misc/Loader';
 import Spinner from '@mapstore/framework/components/layout/Spinner';
 import InputControl from '@mapstore/framework/components/catalog/resources/InputControl';
 
-import { uploadAsset, deleteAsset, getAssetsByPk } from '@js/api/geonode/v4';
+import { uploadAsset, deleteAsset, getAssetsByPk } from '@js/api/geonode/v2';
 import { getFileNameParts } from '@js/utils/FileUtils';
 import useIsMounted from '@js/hooks/useIsMounted';
 import {
@@ -45,12 +45,12 @@ const parseAsset = (asset = {}) => ({
     title: asset.title ?? '',
     created: asset.created,
     deletable: !!asset.deletable,
-    linkUrl: get(asset, 'urls.link', asset.linkUrl || asset.link),
-    downloadUrl: get(asset, 'urls.download_url', asset.downloadUrl || asset.download_url)
+    linkUrl: get(asset, 'urls.link'),
+    downloadUrl: get(asset, 'urls.download_url')
 });
 
-// asset links are served through the v4 asset handler route.
-const ASSET_LINK_REGEX = /\/api\/v(?:2|4)\/assets\/\d+\/link(\/|$)/;
+// asset links are served by GeoNode at /api/v2/assets/<pk>/link[/<filename>]
+const ASSET_LINK_REGEX = /\/api\/v2\/assets\/\d+\/link(\/|$)/;
 
 // true when resource.links contains at least one asset link
 const hasAssetLinks = (resource) =>

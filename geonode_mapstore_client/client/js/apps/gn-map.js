@@ -43,7 +43,7 @@ import MapViewerRoute from '@js/routes/MapViewer';
 import gnresource from '@js/reducers/gnresource';
 import gnsettings from '@js/reducers/gnsettings';
 
-import { getConfiguration, getAccountInfo, getEndpoints } from '@js/api/geonode/v4';
+import { getConfiguration, getAccountInfo, getEndpoints } from '@js/api/geonode/v2';
 
 import {
     setupConfiguration,

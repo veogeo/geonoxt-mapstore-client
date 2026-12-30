@@ -26,7 +26,7 @@ import {
     deleteResource,
     copyResource,
     downloadResource
-} from '@js/api/geonode/v4';
+} from '@js/api/geonode/v2';
 import { PROCESS_RESOURCES, DOWNLOAD_RESOURCE, downloadComplete } from '@js/actions/gnresource';
 import { setControlProperty } from '@mapstore/framework/actions/controls';
 import { push } from 'connected-react-router';

@@ -38,42 +38,6 @@ import { START_ASYNC_PROCESS } from '@js/actions/resourceservice';
 
 let mockAxios;
 
-const mockCreatedMap = (id = 'map-1') => {
-    mockAxios.onPost('/api/v4/maps/').reply(202, { data: { type: 'executions', id: 'exec-map' } });
-    mockAxios.onGet('/api/v4/executions/exec-map/status/').reply(200, {
-        data: {
-            type: 'executions',
-            id: 'exec-map',
-            attributes: { status: 'finished', 'output-parameters': { output: { uuid: id } } }
-        }
-    });
-    mockAxios.onGet(`/api/v4/maps/${id}/`).reply(200, {
-        data: { type: 'resources', id, attributes: { 'resource-type': 'map', title: 'Title' } }
-    });
-    mockAxios.onGet(`/api/v4/maps/${id}/configuration/`).reply(200, {
-        data: { type: 'resource-configurations', id, attributes: { configuration: { layers: [] } } }
-    });
-};
-
-const mockDatasets = (datasets) => {
-    mockAxios.onGet().reply((config) => {
-        if (config.url.includes('/configuration/')) {
-            return [200, { data: { type: 'resource-configurations', attributes: { configuration: {} } } }];
-        }
-        return [200, {
-            data: datasets.map((dataset) => ({
-                type: 'resources',
-                id: String(dataset.pk),
-                attributes: {
-                    'resource-type': 'dataset',
-                    perms: dataset.perms,
-                    alternate: dataset.alternate
-                }
-            }))
-        }];
-    });
-};
-
 describe('gnsave epics', () => {
     beforeEach(done => {
         global.__DEVTOOLS__ = true;
@@ -92,7 +56,7 @@ describe('gnsave epics', () => {
             description: 'Description',
             thumbnail: 'thumbnail.jpeg'
         };
-        mockCreatedMap();
+        mockAxios.onPost().reply(() => [200, { map: {} }]);
         mockAxios.onPut().reply(() => [200, { output: {} }]);
         testEpic(
             gnSaveContent,
@@ -179,7 +143,7 @@ describe('gnsave epics', () => {
             description: 'Description',
             thumbnail: 'thumbnail.jpeg'
         };
-        mockCreatedMap();
+        mockAxios.onPost().reply(() => [200, { map: {} }]);
         mockAxios.onPut().reply(() => [200, { output: {} }]);
         testEpic(
             gnSaveContent,
@@ -264,7 +228,8 @@ describe('gnsave epics', () => {
     });
 
     it('test gnSetDatasetsPermissions trigger updateNode for MAP_CONFIG_LOADED', (done) => {
-        mockDatasets([{pk: 1, perms: ['change_dataset_style', 'change_dataset_data'], alternate: "testLayer"}]);
+        mockAxios.onGet().reply(() => [200,
+            {datasets: [{pk: 1, perms: ['change_dataset_style', 'change_dataset_data'], alternate: "testLayer"}]}]);
         const NUM_ACTIONS = 1;
         testEpic(gnSetDatasetsPermissions, NUM_ACTIONS, configureMap({map: {layers: [{name: "testLayer", id: "test_id", extendedParams: {pk: "1"}}]}}), (actions) => {
             try {
@@ -278,7 +243,8 @@ describe('gnsave epics', () => {
     });
 
     it('test gnSetDatasetsPermissions trigger updateNode for ADD_LAYER', (done) => {
-        mockDatasets([{pk: 1, perms: ['change_dataset_style', 'change_dataset_data'], alternate: "testLayer"}]);
+        mockAxios.onGet().reply(() => [200,
+            {datasets: [{pk: 1, perms: ['change_dataset_style', 'change_dataset_data'], alternate: "testLayer"}]}]);
         const NUM_ACTIONS = 1;
         testEpic(gnSetDatasetsPermissions, NUM_ACTIONS, addLayer({name: "testLayer", pk: "1", extendedParams: {pk: "1"}}), (actions) => {
             try {
@@ -293,7 +259,8 @@ describe('gnsave epics', () => {
 
     it('test gnSetDatasetsPermissions updates all layers with the same pk for MAP_CONFIG_LOADED', (done) => {
         const perms = ['change_dataset_style', 'change_dataset_data'];
-        mockDatasets([{pk: 1, perms, alternate: "geonode:testLayer"}]);
+        mockAxios.onGet().reply(() => [200,
+            {datasets: [{pk: 1, perms, alternate: "geonode:testLayer"}]}]);
         const NUM_ACTIONS = 2;
         testEpic(gnSetDatasetsPermissions, NUM_ACTIONS, configureMap({map: {layers: [
             {name: "testLayer", id: "test_id_1", extendedParams: {pk: "1"}},
@@ -318,7 +285,8 @@ describe('gnsave epics', () => {
 
     it('test gnSetDatasetsPermissions updates all layers with the same pk for ADD_LAYER', (done) => {
         const perms = ['change_dataset_style', 'change_dataset_data'];
-        mockDatasets([{pk: 1, perms, alternate: "geonode:testLayer"}]);
+        mockAxios.onGet().reply(() => [200,
+            {datasets: [{pk: 1, perms, alternate: "geonode:testLayer"}]}]);
         const NUM_ACTIONS = 2;
         testEpic(gnSetDatasetsPermissions, NUM_ACTIONS, addLayer({name: "testLayer", id: "test_id_2", extendedParams: {pk: "1"}}), (actions) => {
             try {
@@ -375,12 +343,7 @@ describe('gnsave epics', () => {
             name: 'Remote FGB',
             description: 'Description'
         };
-        mockAxios.onPut(`/api/v4/resources/${id}/configuration/`).reply(200, {
-            data: { type: 'resource-configurations', id: String(id), attributes: { configuration: {} } }
-        });
-        mockAxios.onPatch(`/api/v4/resources/${id}/`).reply(200, {
-            data: { type: 'resources', id: String(id), attributes: { 'resource-type': 'dataset', title: 'Remote FGB' } }
-        });
+        mockAxios.onPatch(new RegExp(`resources/${id}`)).reply(() => [200, { resource: { pk: id } }]);
 
         testEpic(
             gnSaveContent,
@@ -397,8 +360,7 @@ describe('gnsave epics', () => {
                         ]);
                     expect(mockAxios.history.get.length).toBe(0);
                     expect(mockAxios.history.patch.length).toBe(1);
-                    expect(mockAxios.history.patch[0].url).toContain(`/api/v4/resources/${id}/`);
-                    expect(mockAxios.history.put[0].url).toBe(`/api/v4/resources/${id}/configuration/`);
+                    expect(mockAxios.history.patch[0].url).toContain(`/api/v2/resources/${id}`);
                 } catch (e) {
                     done(e);
                     return;

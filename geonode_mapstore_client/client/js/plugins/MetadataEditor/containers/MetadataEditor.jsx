@@ -14,7 +14,7 @@ import Form from '@rjsf/core';
 import { Alert } from 'react-bootstrap';
 import isEmpty from 'lodash/isEmpty';
 
-import { getMetadataByPk } from '@js/api/geonode/v4/metadata';
+import { getMetadataByPk } from '@js/api/geonode/v2/metadata';
 import widgets from '../components/_widgets';
 import templates from '../components/_templates';
 import fields from '../components/_fields';

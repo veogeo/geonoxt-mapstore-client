@@ -2,7 +2,7 @@ import { refreshSuccess } from '@mapstore/framework/actions/security';
 import { getStore } from '@mapstore/framework/utils/StateUtils';
 import { getConfigProp } from '@mapstore/framework/utils/ConfigUtils';
 import { loadOidcClientConfig } from './OidcClientConfig';
-import { getEndpointUrl, OIDC_CONFIG } from '@js/api/geonode/v4/constants';
+import { getEndpointUrl, OIDC_CONFIG } from '@js/api/geonode/v2/constants';
 import {
     getOidcAccessToken,
     getOidcAccessTokenExpiresAt,
@@ -39,8 +39,8 @@ export const isGeoNodeBearerRequest = (requestUrl, currentUrl) => {
         const request = new URL(requestUrl, page);
         if (request.origin !== page.origin) return false;
         const pathname = request.pathname.replace(/\/+$/, '') || '/';
-        if (/\/api\/v(?:2|4)\/oidc\/config$/.test(pathname)) return false;
-        return /\/(?:api\/v(?:2|4)|gsxt)(?:\/|$)/.test(pathname);
+        if (/\/api\/v2\/oidc\/config$/.test(pathname)) return false;
+        return /\/(?:api\/v2|gsxt)(?:\/|$)/.test(pathname);
     } catch (error) {
         return false;
     }

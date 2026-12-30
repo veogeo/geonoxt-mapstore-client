@@ -92,23 +92,27 @@ function ViewerRoute({
     const pluginsConfig = shouldInitPlugins
         ? getPluginsConfiguration(pluginsName, propPluginsConfig)
         : DEFAULT_PLUGINS_CONFIG;
+    const pluginsCfgLength = pluginsConfig?.length;
 
     const { plugins: loadedPlugins, pending } = useModulePlugins({
         pluginsEntries: getPlugins(plugins, 'module'),
         pluginsConfig
     });
 
-    const routeSignature = JSON.stringify({
-        resourceType,
-        name,
-        params: match.params,
-        search: location?.search || ''
-    });
-    const viewer = useRef({ requestedRouteSignature: undefined });
-    const pluginLoading = pending;
+    const viewer = useRef({ requestedPk: undefined, prevPluginsLength: null });
+    const { requestedPk, prevPluginsLength } = viewer.current ?? {};
     useEffect(() => {
-        if (!pluginLoading && routeSignature !== viewer.current.requestedRouteSignature) {
-            viewer.current.requestedRouteSignature = routeSignature;
+        if (!prevPluginsLength || pluginsCfgLength === 0) {
+            // to ensure and prevent loading and requesting of resource configurations
+            // post initialization when user plugin is employed
+            viewer.current.prevPluginsLength = pluginsCfgLength;
+        }
+    }, [pluginsCfgLength]);
+
+    const pluginLoading = prevPluginsLength !== null && prevPluginsLength !== pluginsCfgLength ? false : pending;
+    useEffect(() => {
+        if (!pluginLoading && pk !== requestedPk) {
+            viewer.current.requestedPk = pk;
             if (pk === 'new') {
                 onCreate(resourceType, {
                     params: match.params
@@ -120,7 +124,7 @@ function ViewerRoute({
                 });
             }
         }
-    }, [pluginLoading, routeSignature]);
+    }, [pluginLoading, pk]);
 
     const isLoading = isResourceLoading || loadingConfig || pluginLoading;
     const parsedPlugins = useMemo(() => ({ ...loadedPlugins, ...getPlugins(plugins) }), [loadedPlugins]);
@@ -137,7 +141,7 @@ function ViewerRoute({
                 content={resource?.abstract}
             />}
             {!isLoading ? <ConnectedPluginsContainer
-                key={`${className}-${name}`}
+                key={className}
                 id={className}
                 className={className}
                 component={MapViewerLayout}

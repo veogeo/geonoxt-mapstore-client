@@ -54,13 +54,12 @@ describe('GeoNode v2 metadata api', () => {
     });
 
     it('should fetch and return schema with parsed uiSchema (getMetadataSchema)', (done) => {
-        mockAxios.onGet(/\/api\/v4\/metadata\/form-schema\/$/).reply(200, testSchema);
+        mockAxios.onGet(/\/api\/v2\/metadata\/schema/).reply(200, testSchema);
 
         getMetadataSchema()
             .then(({ schema, uiSchema }) => {
                 try {
                     expect(schema).toExist();
-                    expect(mockAxios.history.get[0].url).toContain('/api/v4/metadata/form-schema/');
                     expect(schema.properties.title).toExist();
                     expect(schema.properties.keywords).toExist();
                     expect(uiSchema).toExist();

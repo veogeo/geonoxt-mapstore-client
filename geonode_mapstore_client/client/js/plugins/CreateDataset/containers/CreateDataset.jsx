@@ -12,6 +12,7 @@ import isString from 'lodash/isString';
 import get from 'lodash/get';
 import { v4 as uuid } from 'uuid';
 import validator from '@rjsf/validator-ajv8';
+import axios from '@mapstore/framework/libs/ajax';
 
 import FlexBox from '@mapstore/framework/components/layout/FlexBox';
 import Text from '@mapstore/framework/components/layout/Text';
@@ -33,7 +34,8 @@ import {
     DEFAULT_GEOMETRY_ATTRIBUTE
 } from '../utils/CreateDatasetUtils';
 import CreateDatasetAttributeRow from '../components/CreateDatasetAttributeRow';
-import { createDataset, getExecutionRequestById } from '@js/api/geonode/v4';
+import { createDataset } from '@js/api/geonode/v2';
+import { getEndpointUrl, EXECUTION_REQUEST } from '@js/api/geonode/v2/constants';
 
 /**
  * Create Dataset component.
@@ -141,8 +143,9 @@ const CreateDataset = ({
     useEffect(() => {
         if (executionId) {
             const pollExecutionStatus = () => {
-                getExecutionRequestById(executionId)
-                    .then(({ request }) => {
+                axios.get(getEndpointUrl(EXECUTION_REQUEST, `/${executionId}`))
+                    .then(({ data }) => {
+                        const request = data?.request;
                         const status = request?.status;
 
                         if (status === 'finished') {

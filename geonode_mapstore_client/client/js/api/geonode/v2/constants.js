@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 import axios from '@mapstore/framework/libs/ajax';
-import { getOidcAccessToken } from '@js/noxt/oidc/OidcTokenUtils';
-import { fetchJson, loadOidcClientConfig } from '@js/noxt/oidc/OidcClientConfig';
 import {
     parseDevHostname,
     getApiToken,
@@ -39,8 +37,7 @@ let endpoints = {
     'metadata': '/api/v2/metadata',
     'assets': '/api/v2/assets',
     'rules': '/api/v2/reqrules',
-    'userinfo': '/api/v2/userinfo/',
-    'oidc_config': '/api/v2/oidc/config/'
+    'userinfo': '/api/v2/userinfo/'
 };
 
 export const RESOURCES = 'resources';
@@ -57,7 +54,6 @@ export const UPLOADS = 'uploads';
 export const METADATA = 'metadata';
 export const ASSETS = 'assets';
 export const RULES = 'rules';
-export const OIDC_CONFIG = 'oidc_config';
 export const USER_INFO = 'userinfo';
 
 export const LOGIN_URL = '/account/login/';
@@ -76,22 +72,11 @@ export const getEndpointUrl = (id, parts) => {
 export const getEndpoints = () => {
     const apikey = getApiToken();
     const endpointV2 = getGeoNodeLocalConfig('geoNodeApi.endpointV2', '/api/v2/');
-    const getApiEndpoints = (apiKey, accessToken) => axios.get(parseDevHostname(endpointV2), {
-        headers: {
-            ...(accessToken && { Authorization: `Bearer ${accessToken}` })
-        },
+    return axios.get(parseDevHostname(endpointV2), {
         params: {
-            ...(apiKey && { apikey: apiKey })
+            ...(apikey && { apikey })
         }
-    });
-    return loadOidcClientConfig(getEndpointUrl(OIDC_CONFIG))
-        .then(async(oidcConfig) => {
-            const oidcToken = oidcConfig?.enabled ? await getOidcAccessToken(oidcConfig) : null;
-            return getApiEndpoints(oidcConfig?.enabled ? null : apikey, oidcToken?.access_token);
-        }, () => fetchJson(parseDevHostname(endpointV2), {
-            credentials: 'same-origin',
-            headers: { Accept: 'application/json' }
-        }).then(data => ({ data })))
+    })
         .then(({ data }) => {
             setEndpoints(data);
             return data;
