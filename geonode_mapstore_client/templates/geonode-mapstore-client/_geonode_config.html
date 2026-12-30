@@ -135,8 +135,14 @@
         let siteUrl = '{{ SITEURL }}' || '';
         let siteName = '{{ SITE_NAME }}' || 'Geonode';
         let geoServerPublicLocation = '{{ GEOSERVER_PUBLIC_LOCATION }}' || '';
+        const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const geoserverOgcUrlPattern = geoServerPublicLocation
+            ? `^${escapeRegExp(geoServerPublicLocation.replace(/\/+$/, ''))}/(?:[^/?#]+/)*(?:ows|wms|wfs|wcs|wps)/?(?:[?#].*)?$`
+            : null;
         let isMobile = '{{ request.user_agent.is_mobile }}' === 'True' ? true : false;
-        let useCORS = geoNodeSettings.USE_CORS || [];
+        // The configured GeoServer supports CORS and receives the OGC Bearer token.
+        const geoServerCorsRoot = geoServerPublicLocation.replace(/\/+$/, '') + '/';
+        let useCORS = [...(geoNodeSettings.USE_CORS || []), ...(geoServerPublicLocation ? [geoServerCorsRoot] : [])];
         let checkSessionInterval = geoNodeSettings.CHECK_SESSION_INTERVAL || 15 * 60 * 1000; // 15 minutes
 
         const searchServicesPayload =  {{SEARCH_SERVICES_PAYLOAD|safe}};
@@ -166,16 +172,21 @@
             pluginsConfigPatchRules: [...searchServicesPatchRules, ...pluginsConfigPatchRules],
             apikey: '{%if user_apikey %}{{user_apikey}}{% else %}{% endif %}',
             localConfig: {
+                // Keep a local Bearer rule for non-Axios OGC requests. WFS-T
+                // uses MapStore Axios and receives the OIDC token in its interceptor.
+                requestsConfigurationRules: geoserverOgcUrlPattern ? [{
+                    urlPattern: geoserverOgcUrlPattern,
+                    headers: { Authorization: 'Bearer ${securityToken}' }
+                }] : [],
                 proxyUrl: {
                     url: '{{UPDATED_PROXY_URL|safe }}',
                     useCORS: useCORS
                 },
                 extensionsFolder: extensionsFolder,
-                printUrl: geoServerPublicLocation + 'pdf/info.json',
+                printUrl: siteUrl + 'gsxt/pdf/info.json',
                 mapboxAccessToken: '{{ MAPBOX_ACCESS_TOKEN }}',
                 geoNodeApi: {
-                    endpointV1: siteUrl + 'api',
-                    endpointV2: siteUrl + 'api/v2/'
+                    endpointV4: siteUrl + 'api/v4/'
                 },
                 initialState: {
                     defaultState: {
@@ -211,6 +222,7 @@
                     createLayer: createLayer,
                     geonodeUrl: siteUrl,
                     geoserverUrl: geoServerPublicLocation,
+                    geoserverStyleRestUrl: siteUrl + 'gsxt',
                     siteName: siteName,
                     defaultTileSize: defaultTileSize,
                     defaultLayerFormat: defaultLayerFormat,

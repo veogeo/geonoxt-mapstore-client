@@ -6,7 +6,7 @@ import tooltip from '@mapstore/framework/components/misc/enhancers/tooltip';
 import FlexBox from '@mapstore/framework/components/layout/FlexBox';
 import Text from '@mapstore/framework/components/layout/Text';
 import SelectInfiniteScroll from '@mapstore/framework/components/catalog/resources/SelectInfiniteScroll';
-import { getGroups } from '@js/api/geonode/v2';
+import { getGroups } from '@js/api/geonode/v4';
 import { canManageResourcePublishing, canManageResourceOptions, RESOURCE_PUBLISHING_PROPERTIES, RESOURCE_OPTIONS_PROPERTIES } from '@js/utils/ResourceUtils';
 
 const MessageTooltip = tooltip(forwardRef(({children, msgId, ...props}, ref) => {

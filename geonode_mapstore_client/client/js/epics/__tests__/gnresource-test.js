@@ -64,8 +64,8 @@ describe('gnresource epics', () => {
                 }
             }
         };
-        mockAxios.onPut(new RegExp(`resources/${pk}/set_thumbnail`))
-            .reply(() => [200, { thumbnail_url: 'test_url' }]);
+        mockAxios.onPut(new RegExp(`/api/v4/resources/${pk}/thumbnail/`))
+            .reply(() => [200, { data: { type: 'resources', id: String(pk), attributes: { 'thumbnail-url': 'test_url' } } }]);
 
         testEpic(
             gnViewerSetNewResourceThumbnail,
@@ -98,8 +98,8 @@ describe('gnresource epics', () => {
                 }
             }
         };
-        mockAxios.onPost(new RegExp(`resources/${pk}/delete_thumbnail`))
-            .reply(() => [200, { thumbnail_url: undefined }]);
+        mockAxios.onDelete(new RegExp(`/api/v4/resources/${pk}/thumbnail/`))
+            .reply(() => [204]);
 
         testEpic(
             gnViewerSetNewResourceThumbnail,

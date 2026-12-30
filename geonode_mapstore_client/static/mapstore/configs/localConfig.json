@@ -4,8 +4,7 @@
         "useCORS": []
     },
     "geoNodeApi": {
-        "endpointV1": "/api",
-        "endpointV2": "/api/v2"
+        "endpointV4": "/api/v4/"
     },
     "mapLayout": {
         "preview": {

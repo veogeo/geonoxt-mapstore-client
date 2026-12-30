@@ -4,9 +4,9 @@ name: GeoNode Client CI (tests)
 
 # Controls when the workflow will run
 on:
-  # Run the client suite for both upstream and VeoGeo integration PRs.
+  # Run the client suite for upstream and apiv4 integration PRs.
   pull_request:
-    branches: [ master, cn-vg, apiv4 ]
+    branches: [ master, apiv4 ]
     paths: 
       - ".github/workflows/test.yml"
       - ".github/workflows/publish-wheel.yml"
@@ -30,11 +30,11 @@ jobs:
         run: git submodule update --init --recursive
 
       - name: Apply VeoGeo release overlay
-        if: github.base_ref == 'cn-vg' || github.base_ref == 'apiv4'
+        if: github.base_ref == 'apiv4'
         run: ./veogeo/apply-overlay.sh
 
       - name: Verify VeoGeo integration URLs
-        if: github.base_ref == 'cn-vg' || github.base_ref == 'apiv4'
+        if: github.base_ref == 'apiv4'
         run: python3 -m unittest discover -s veogeo/tests
 
       - name: "Setting up npm"
@@ -68,12 +68,12 @@ jobs:
         working-directory: ${{env.working-directory}}
 
       - name: "Run npm install"
-        if: github.base_ref != 'cn-vg' && github.base_ref != 'apiv4'
+        if: github.base_ref != 'apiv4'
         run: npm install
         working-directory: ${{env.working-directory}}
 
       - name: Install locked VeoGeo dependencies
-        if: github.base_ref == 'cn-vg' || github.base_ref == 'apiv4'
+        if: github.base_ref == 'apiv4'
         run: npm ci --registry=https://registry.npmjs.org/
         working-directory: ${{env.working-directory}}
 
@@ -86,18 +86,18 @@ jobs:
         working-directory: ${{env.working-directory}}
 
       - name: Compile VeoGeo client
-        if: github.base_ref == 'cn-vg' || github.base_ref == 'apiv4'
+        if: github.base_ref == 'apiv4'
         run: npm run compile
         working-directory: ${{env.working-directory}}
 
       - name: Set up Python for VeoGeo wheel
-        if: github.base_ref == 'cn-vg' || github.base_ref == 'apiv4'
+        if: github.base_ref == 'apiv4'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Build VeoGeo wheel without publishing
-        if: github.base_ref == 'cn-vg' || github.base_ref == 'apiv4'
+        if: github.base_ref == 'apiv4'
         run: |
           python3 -m pip install --upgrade build
           python3 -m build --wheel --outdir dist

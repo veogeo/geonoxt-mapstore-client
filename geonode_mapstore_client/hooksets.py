@@ -26,8 +26,8 @@ def resource_detail_url(resource_type, resource_id):
     _resource_type = resource_type
     if resource_type == "mapviewer":
         _resource_type = "viewer"
-    if resource_type == "3dtiles":
-        _resource_type = f"dataset/3dtiles"
+    if resource_type in ("3dtiles", "cog"):
+        _resource_type = f"dataset/{resource_type}"
     return "/catalogue/#/{}/{}".format(_resource_type, resource_id)
 
 
@@ -85,7 +85,8 @@ class MapStoreHookSet(BaseHookSet):
         return "/catalogue/#/upload/dataset"
 
     def dataset_detail_url(self, resource):
-        return resource_detail_url("dataset", resource.id)
+        subtype = getattr(resource, "subtype", None)
+        return resource_detail_url(subtype if subtype in ("3dtiles", "cog") else "dataset", resource.id)
 
     # Maps
     def map_detail_template(self, context=None):

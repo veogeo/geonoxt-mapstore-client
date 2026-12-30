@@ -10,7 +10,7 @@ import axios from '@mapstore/framework/libs/ajax';
 import WKT from 'ol/format/WKT';
 import GeoJSON from 'ol/format/GeoJSON';
 import { v4 as uuid } from 'uuid';
-import { getEndpointUrl, RULES } from '../v2/constants';
+import { getEndpointUrl, RULES } from '../v4/constants';
 
 const wktFormat = new WKT();
 const geoJSONFormat = new GeoJSON();

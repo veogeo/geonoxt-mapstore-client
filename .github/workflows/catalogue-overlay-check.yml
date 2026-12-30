@@ -1,7 +1,7 @@
 name: Check catalogue overlay
 on:
   pull_request:
-    branches: [cn-vg, apiv4]
+    branches: [apiv4]
     paths:
       - veogeo/**
       - .github/workflows/catalogue-overlay-check.yml
