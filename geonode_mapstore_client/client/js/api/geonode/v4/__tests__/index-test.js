@@ -13,19 +13,23 @@ import * as MapStoreGeoNodeApi from '@mapstore/framework/api/GeoNode';
 import {
     createMap,
     deleteAsset,
+    getCompactPermissionsByPk,
     getAssetsByPk,
     getDatasetsByName,
     getMapByPk,
     getResources,
     getGroups,
+    getExecutionRequests,
     getLinkedResourcesByPk,
     getMapWithLinkedResourcesByPk,
     getGeoAppByPk,
     removeLinkedResourcesByPk,
+    updateCompactPermissionsByPk,
     updateMap,
     toMapStoreCatalogResponse
 } from '../index';
 import { toV4Params } from '../constants';
+import { cleanCompactPermissions } from '@js/utils/ResourceUtils';
 
 let mockAxios;
 
@@ -112,6 +116,8 @@ describe('GeoNode v4 resource API adapter', () => {
         expect(resource.executions[0].func_name).toBe('import_resource');
         expect(resource.executions[0].status_url).toBe('/api/v4/executions/a7de5768-f5b8-4e39-948d-8e0988d76c21/status/');
         expect(resource.executions[0].input_params.title).toBe('Synthetic layer');
+        expect(resource.download_urls[0].ajax_safe).toBe(true);
+        expect(resource.download_urls[0].default).toBe(true);
     });
 
     it('adapts v4 pagination metadata to the MapStore catalog result contract', () => {
@@ -180,7 +186,8 @@ describe('GeoNode v4 resource API adapter', () => {
             'filter{is_approved}': true,
             'filter{is_published}': false,
             'filter{geonode_resource}': 42,
-            'filter{action}': 'upload'
+            'filter{action}': 'upload',
+            'filter{action.in}': ['replace', 'upsert']
         })).toEqual({
             'filter[ids]': '3,4',
             'filter[exclude-ids]': '5',
@@ -195,7 +202,46 @@ describe('GeoNode v4 resource API adapter', () => {
             'filter[approved]': true,
             'filter[published]': false,
             'filter[resource]': 42,
-            'filter[action]': 'upload'
+            'filter[action]': 'replace,upsert'
+        });
+    });
+
+    it('translates all configured execution filters and keeps multiple actions', async() => {
+        mockAxios.onGet('/api/v4/executions/').reply(200, {
+            data: [],
+            links: {},
+            meta: { page: { total: 0, pages: 1 } }
+        });
+
+        await getExecutionRequests({
+            'filter{action.in}': ['replace', 'upsert'],
+            'filter{geonode_resource}': 42
+        });
+
+        expect(mockAxios.history.get[0].params['filter[action]']).toBe('replace,upsert');
+        expect(mockAxios.history.get[0].params['filter[resource]']).toBe(42);
+    });
+
+    it('round-trips audience identifiers through compact permission cleanup', async() => {
+        mockAxios.onGet('/api/v4/resources/24/permissions/').reply(200, {
+            data: { attributes: {
+                users: [], groups: [],
+                audiences: {
+                    AnonymousUser: ['view_resourcebase'],
+                    RegisteredMembers: ['view_resourcebase', 'download_resourcebase']
+                }
+            } }
+        });
+        mockAxios.onPut('/api/v4/resources/24/permissions/').reply(200, { data: {} });
+
+        const compact = await getCompactPermissionsByPk(24);
+        const cleaned = cleanCompactPermissions(compact);
+        await updateCompactPermissionsByPk(24, cleaned);
+
+        const payload = JSON.parse(mockAxios.history.put[0].data);
+        expect(payload.data.attributes.audiences).toEqual({
+            AnonymousUser: ['view_resourcebase'],
+            RegisteredMembers: ['view_resourcebase', 'download_resourcebase']
         });
     });
 

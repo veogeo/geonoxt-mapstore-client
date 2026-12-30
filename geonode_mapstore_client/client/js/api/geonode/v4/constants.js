@@ -144,7 +144,8 @@ export const toV4Params = (input = {}) => {
         'filter{geonode_resource}': 'filter[resource]',
         'filter{is_superuser}': 'filter[is-superuser]',
         'filter{metadata_only}': 'filter[metadata-only]',
-        'filter{action}': 'filter[action]'
+        'filter{action}': 'filter[action]',
+        'filter{action.in}': 'filter[action]'
     };
     Object.entries(input).forEach(([key, value]) => {
         if (value === undefined || value === null) return;

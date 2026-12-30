@@ -21,6 +21,9 @@ import {
     getGeoNodeConfig,
     getGeoNodeLocalConfig
 } from '@js/utils/APIUtils';
+import { getOidcAccessToken } from '@js/noxt/oidc/OidcTokenUtils';
+import { loadOidcClientConfig } from '@js/noxt/oidc/OidcClientConfig';
+import { getOidcAccountInfo } from '@js/noxt/oidc/account';
 import {
     ResourceTypes,
     availableResourceTypes,
@@ -40,6 +43,7 @@ import {
     EXECUTION_REQUEST,
     UPLOADS,
     USER_INFO,
+    OIDC_CONFIG,
     getEndpoints as getV4Endpoints,
     getEndpointUrl,
     getQueryParams,
@@ -53,6 +57,9 @@ const normalizeAttributes = (attributes = {}) => Object.entries(attributes).redu
     ...result,
     [kebabToSnake(key)]: value
 }), {});
+const normalizeDownloadUrls = (values) => Array.isArray(values)
+    ? values.map((value) => normalizeAttributes(value))
+    : values;
 
 const indexedIncluded = (body = {}) => new Map((body.included || []).map((item) => [`${item.type}:${item.id}`, item]));
 
@@ -92,6 +99,7 @@ const normalizeResource = (item, body = {}) => {
         resource_type: attrs.application_type || attrs.resource_type,
         sourcetype: attrs.source_type,
         perms: attrs.perms || attrs.permissions || [],
+        download_urls: normalizeDownloadUrls(attrs.download_urls),
         href: attrs.download_url || attrs.link || item.links?.self,
         tkeywords: attrs.thesaurus_keywords || []
     };
@@ -384,15 +392,32 @@ export const getUserByPk = (pk, apikey) => axios.get(getEndpointUrl(USERS, Strin
     params: { ...(apikey && { apikey }) }
 }).then(({ data }) => ({ ...normalizeAttributes(data?.data?.attributes), id: idValue(data?.data?.id), pk: idValue(data?.data?.id) }));
 
-export const getUserInfo = (apikey) => axios.get(getEndpointUrl(USER_INFO), {
+export const getUserInfo = (apikey, accessToken) => axios.get(getEndpointUrl(USER_INFO), {
+    headers: { ...(accessToken && { Authorization: `Bearer ${accessToken}` }) },
     params: { ...(apikey && { apikey }) }
 }).then(({ data }) => data);
 
-export const getAccountInfo = () => getUserInfo(getApiToken()).then((info) => {
-    const username = info?.preferred_username;
-    const pk = idValue(info?.sub);
-    return { ...info, pk, username, hrefProfile: username ? `/people/profile/${username}/` : undefined };
-}).catch(() => null);
+export const getAccountInfo = () => {
+    const apikey = getApiToken();
+    return loadOidcClientConfig(getEndpointUrl(OIDC_CONFIG)).catch(() => null)
+        .then(async(oidcConfig) => {
+            if (!oidcConfig) return null;
+            if (oidcConfig.enabled) {
+                return getOidcAccountInfo(oidcConfig, getOidcAccessToken,
+                    (accessToken) => getUserInfo(null, accessToken));
+            }
+            const info = await getUserInfo(apikey).catch(() => null);
+            if (!info) return null;
+            const username = info.preferred_username;
+            return {
+                ...info,
+                pk: idValue(info.sub),
+                username,
+                hrefProfile: username ? `/people/profile/${username}/` : undefined
+            };
+        })
+        .catch(() => null);
+};
 
 export const getConfiguration = (configUrl = getGeoNodeLocalConfig('geoNodeSettings.staticPath', '/static/') + 'mapstore/configs/localConfig.json') => axios.get(configUrl)
     .then(({ data }) => {
@@ -448,12 +473,15 @@ export const getCompactPermissionsByPk = (pk) => axios.get(detailUrl(RESOURCES, 
     return {
         users: (attrs.users || []).map(({ id, level }) => ({ id: idValue(id), permissions: level })),
         organizations: (attrs.groups || []).map(({ id, level }) => ({ id: idValue(id), permissions: level })),
-        groups: Object.entries(attrs.audiences || {}).map(([name, permissions]) => ({ name, permissions }))
+        groups: Object.entries(attrs.audiences || {}).map(([name, permissions]) => ({ id: name, name, permissions }))
     };
 });
 
 export const updateCompactPermissionsByPk = (pk, body = {}) => {
-    const audiences = (body.groups || []).reduce((result, item) => ({ ...result, [item.name]: item.permissions }), {});
+    const audiences = (body.groups || []).reduce((result, item) => ({
+        ...result,
+        [item.id ?? item.name]: item.permissions
+    }), {});
     return axios.put(detailUrl(RESOURCES, pk, 'permissions'), {
         data: {
             type: 'resource-permissions',

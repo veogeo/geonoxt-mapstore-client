@@ -28,8 +28,7 @@ const useExecutionRequest = ({
         isMounted.current = true;
         const updateExecutions = () => {
             getExecutionRequests({
-                action: api?.params?.['filter[action]'],
-                resource: api?.params?.['filter[resource]'],
+                ...(api?.params || {}),
                 pageSize: 100
             })
                 .then(({ requests: newRequests = [] }) => {
