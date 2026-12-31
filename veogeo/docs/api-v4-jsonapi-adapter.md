@@ -16,13 +16,45 @@ normalizer before adding their MapStore-facing aliases.
 `toV4Params()` translates legacy query spellings and pagination into the v4
 query grammar. Collection wrappers pass their own allow-list to the translator,
 which throws before making a request if a filter belongs to another endpoint.
-Resource-backed collections (resources, datasets, maps, documents, and
-geoapps) support `bbox`; only resources and datasets support `alternate` and
-`alternates`. Users and groups have their own filter sets, so a user request
-cannot carry `bbox`. Execution requests accept only `action` and `resource`.
-The API enforces the same scopes and returns JSON:API `400` for unsupported
-filters. Its OpenAPI operation and `/{collection}/schema/` response are the
-authoritative contracts when a filter changes.
+Resource-backed collections share only filters over common resource metadata.
+Their type-specific filters are scoped to what can narrow that route:
+
+The shared resource filter vocabulary covers resource IDs/UUID, owner, title,
+category, group, keyword and region relationships, publication flags, favorite
+state, search, WGS84 bbox, and metadata-only state. These filters are available
+only on resource-backed collections (and linked-resource reads). Catalog
+collections, users, groups, styles, assets, executions, harvesting, facets, and
+metadata options each keep their own filter vocabulary. A relation-count filter
+such as catalog `resource-type` scopes related counts; it does not search the
+catalog row's own fields.
+
+| Collection | Type-specific filters |
+| --- | --- |
+| `resources` | `alternate(s)`, `resource-type(s)`, `application-type(s)`, `subtype(s)` |
+| `datasets` | `alternate(s)`, `subtype(s)` |
+| `maps` | None; the route already selects maps |
+| `documents` | `subtype(s)` |
+| `geoapps` | `application-type(s)` |
+
+Other first-party wrappers use the contract for their own collection:
+
+| Collection | Allowed filters |
+| --- | --- |
+| `users` | `ids`, `exclude-ids`, `owners-only`, `is-superuser`, `resource-type`, `resource-title`, `group`, `username`, `search` |
+| `groups` | `ids`, `exclude-ids`, `auth-group-ids`, `title`, `slug`, `access`, `category`, `category-ids`, `category-slugs`, `search` |
+| `executionrequest` | `action`, `resource` |
+
+`resource-type` filters the polymorphic model kind, including GeoApp model
+subclasses under `geoapp`. `application-type` filters the stored GeoNode
+application type, such as `geostory`; legacy
+`filter{resource_type}` maps to `filter[application-type]`. `bbox` applies to
+resource collections because ResourceBase stores a WGS84 extent. Other
+collection types use filters on their own fields or declared relationships.
+Users and groups have their own filter sets, and execution requests accept only
+`action` and `resource`. Detail requests accept no collection filters. The API
+enforces the same scopes and returns JSON:API `400` for unsupported filters.
+Its OpenAPI operation and `/{collection}/schema/` response are the authoritative
+contracts when a filter changes.
 
 MapStore's legacy `include[]=data` request for geoapps is not a JSON:API
 relationship include. The adapter drops that legacy flag and retrieves the

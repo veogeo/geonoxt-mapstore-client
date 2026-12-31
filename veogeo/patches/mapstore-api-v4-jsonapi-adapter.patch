@@ -1,11 +1,12 @@
 diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js b/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
-index 19246ae9..3a3dff10 100644
+index 19246ae9..eed07ffd 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
-@@ -13,19 +13,25 @@ import * as MapStoreGeoNodeApi from '@mapstore/framework/api/GeoNode';
+@@ -13,19 +13,26 @@ import * as MapStoreGeoNodeApi from '@mapstore/framework/api/GeoNode';
  import {
      createMap,
      deleteAsset,
++    getDocuments,
 +    getUserByPk,
 +    getUsers,
      getCompactPermissionsByPk,
@@ -28,7 +29,7 @@ index 19246ae9..3a3dff10 100644
      toMapStoreCatalogResponse
  } from '../index';
  import { toV4Params } from '../constants';
-@@ -139,6 +145,81 @@ describe('GeoNode v4 resource API adapter', () => {
+@@ -139,6 +145,86 @@ describe('GeoNode v4 resource API adapter', () => {
          });
      });
  
@@ -90,6 +91,10 @@ index 19246ae9..3a3dff10 100644
 +        expect(() => getUsers({ 'filter[bbox]': '0,0,1,1' })).toThrow(/filter\[bbox\].*endpoint/);
 +        expect(() => getGroups({ 'filter[is-superuser]': true })).toThrow(/filter\[is-superuser\].*endpoint/);
 +        expect(() => getMaps({ 'filter[alternate]': 'dataset-only' })).toThrow(/filter\[alternate\].*endpoint/);
++        expect(() => getMaps({ 'filter[subtype]': 'vector' })).toThrow(/filter\[subtype\].*endpoint/);
++        expect(() => getDocuments({ 'filter[application-type]': 'document' })).toThrow(/filter\[application-type\].*endpoint/);
++        expect(() => getGeoApps({ 'filter[resource-type]': 'geoapp' })).toThrow(/filter\[resource-type\].*endpoint/);
++        expect(() => getGeoAppByPk(17, { 'filter[application-type]': 'geostory' })).toThrow(/filter\[application-type\].*endpoint/);
 +    });
 +
 +    it('loads geoapp configuration through its v4 route instead of sending legacy include[]=data', async() => {
@@ -102,40 +107,72 @@ index 19246ae9..3a3dff10 100644
 +            data: { attributes: { configuration: { layers: [] } } }
 +        });
 +
-+        const result = await getGeoApps({ 'include[]': 'data' });
++        const result = await getGeoApps({ 'include[]': 'data', 'filter{resource_type}': 'geostory' });
 +        expect(mockAxios.history.get[0].params['include[]']).toBe(undefined);
++        expect(mockAxios.history.get[0].params['filter[application-type]']).toBe('geostory');
 +        expect(result.resources[0].data).toEqual({ layers: [] });
 +    });
 +
      it('routes MapStore catalog search through v4 and keeps its catalog response shape', async() => {
          mockAxios.onGet('https://catalog.example.test/api/v4/resources/').reply((config) => [200, {
              data: [{ type: 'resources', id: '19', attributes: { 'resource-type': 'dataset', title: 'Synthetic roads' } }],
+@@ -162,4 +248,4 @@ describe('GeoNode v4 resource API adapter', () => {
+         expect(request.params['page[size]']).toBe(4);
+         expect(request.params['filter[search]']).toBe('roads');
+-        expect(request.params['filter[resource-types]']).toBe('dataset');
++        expect(request.params['filter[application-types]']).toBe('dataset');
+         expect(request.params['filter[approved]']).toBe(true);
+@@ -195,8 +281,8 @@ describe('GeoNode v4 resource API adapter', () => {
+             'filter[categories]': 'climate',
+             'filter[keywords]': 'water',
+             'filter[regions]': 'MX',
+-            'filter[resource-type]': 'mapviewer',
+-            'filter[resource-types]': 'document',
++            'filter[application-type]': 'mapviewer',
++            'filter[application-types]': 'document',
+             'filter[subtypes]': 'image',
+             'filter[alternates]': 'dataset-1',
+             'filter[approved]': true,
 diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/constants.js b/geonode_mapstore_client/client/js/api/geonode/v4/constants.js
-index 6e6ede79..68d14e41 100644
+index 6e6ede79..14912bf8 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v4/constants.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v4/constants.js
-@@ -123,7 +123,34 @@ export const getQueryParams = (params = {}, customFilters = []) => {
+@@ -123,7 +123,48 @@ export const getQueryParams = (params = {}, customFilters = []) => {
      return mergeCustomQuery(omit(params, 'f'), customQuery);
  };
  
 -export const toV4Params = (input = {}) => {
 +const RESOURCE_FILTERS = Object.freeze([
 +    'id', 'ids', 'exclude-ids', 'owner-ids', 'categories', 'keywords', 'regions', 'uuid',
-+    'alternate', 'alternates', 'title', 'owner', 'category', 'group', 'type', 'resource-type',
-+    'resource-types', 'subtype', 'subtypes', 'keyword', 'keyword-all', 'thesaurus-keyword',
++    'alternate', 'alternates', 'title', 'owner', 'category', 'group', 'resource-type', 'resource-types',
++    'application-type', 'application-types', 'subtype', 'subtypes', 'keyword', 'keyword-all', 'thesaurus-keyword',
 +    'region', 'published', 'approved', 'featured', 'advertised', 'favorite', 'search', 'bbox',
 +    'metadata-only'
 +]);
 +
-+const NON_DATASET_RESOURCE_FILTERS = Object.freeze(RESOURCE_FILTERS.filter((name) => !['alternate', 'alternates'].includes(name)));
++const withoutResourceFilters = (...excluded) => Object.freeze(
++    RESOURCE_FILTERS.filter((name) => !excluded.includes(name))
++);
++const DATASET_RESOURCE_FILTERS = withoutResourceFilters(
++    'resource-type', 'resource-types', 'application-type', 'application-types'
++);
++const MAP_RESOURCE_FILTERS = withoutResourceFilters(
++    'alternate', 'alternates', 'resource-type', 'resource-types', 'application-type', 'application-types', 'subtype', 'subtypes'
++);
++const DOCUMENT_RESOURCE_FILTERS = withoutResourceFilters(
++    'alternate', 'alternates', 'resource-type', 'resource-types', 'application-type', 'application-types'
++);
++const GEOAPP_RESOURCE_FILTERS = withoutResourceFilters(
++    'alternate', 'alternates', 'resource-type', 'resource-types', 'subtype', 'subtypes'
++);
 +
 +/** Filters accepted by the corresponding API v4 collection endpoint. */
 +export const V4_COLLECTION_FILTERS = Object.freeze({
 +    resources: RESOURCE_FILTERS,
-+    datasets: RESOURCE_FILTERS,
-+    maps: NON_DATASET_RESOURCE_FILTERS,
-+    documents: NON_DATASET_RESOURCE_FILTERS,
-+    geoapps: NON_DATASET_RESOURCE_FILTERS,
++    datasets: DATASET_RESOURCE_FILTERS,
++    maps: MAP_RESOURCE_FILTERS,
++    documents: DOCUMENT_RESOURCE_FILTERS,
++    geoapps: GEOAPP_RESOURCE_FILTERS,
 +    users: Object.freeze([
 +        'ids', 'exclude-ids', 'owners-only', 'is-superuser', 'resource-type', 'resource-title', 'group', 'username', 'search'
 +    ]),
@@ -150,7 +187,18 @@ index 6e6ede79..68d14e41 100644
      const result = {};
      const filterMap = {
          'filter{pk}': 'filter[id]',
-@@ -168,5 +195,15 @@ export const toV4Params = (input = {}) => {
+@@ -135,8 +176,8 @@ export const toV4Params = (input = {}) => {
+         'filter{category.identifier.in}': 'filter[categories]',
+         'filter{keywords.slug.in}': 'filter[keywords]',
+         'filter{regions.code.in}': 'filter[regions]',
+-        'filter{resource_type}': 'filter[resource-type]',
+-        'filter{resource_type.in}': 'filter[resource-types]',
++        'filter{resource_type}': 'filter[application-type]',
++        'filter{resource_type.in}': 'filter[application-types]',
+         'filter{is_published}': 'filter[published]',
+         'filter{is_approved}': 'filter[approved]',
+         'filter{subtype.in}': 'filter[subtypes]',
+@@ -168,5 +209,15 @@ export const toV4Params = (input = {}) => {
              : value;
          result[target] = normalized;
      });
@@ -167,7 +215,7 @@ index 6e6ede79..68d14e41 100644
      return result;
  };
 diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/index.js b/geonode_mapstore_client/client/js/api/geonode/v4/index.js
-index c59b5645..c45d0e73 100644
+index c59b5645..995475be 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v4/index.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v4/index.js
 @@ -47,13 +47,16 @@ import {
@@ -269,16 +317,17 @@ index c59b5645..c45d0e73 100644
      if (resource.group) {
          resource.group = { ...resource.group, name: resource.group.name || resource.group.title };
      }
-@@ -187,7 +208,7 @@ const updateConfiguration = (collection, pk, configuration) => axios.put(detailU
+@@ -187,7 +208,8 @@ const updateConfiguration = (collection, pk, configuration) => axios.put(detailU
  }).then(({ data }) => data?.data?.attributes?.configuration ?? configuration);
  
  const getResourceDetail = (collection, id, kind, params = {}, baseUrl) => axios.get(detailUrl(collection, id, '', baseUrl), {
 -    params: includeParams(toV4Params(params)),
-+    params: includeParams(toV4Params(params, V4_COLLECTION_FILTERS[collection])),
++    // Detail routes expose representation controls, never collection filters.
++    params: includeParams(toV4Params(params, [])),
      ...paramsSerializer()
  }).then(({ data }) => withConfiguration(normalizeResource(data?.data, data), kind, baseUrl));
  
-@@ -228,11 +249,10 @@ const patchResource = (collection, id, body) => {
+@@ -228,11 +250,10 @@ const patchResource = (collection, id, body) => {
  const getExecution = (body = {}) => {
      const item = body.data;
      if (!item) return null;
@@ -291,7 +340,7 @@ index c59b5645..c45d0e73 100644
          status_url: attributes.status_url,
          output_params: attributes.output_parameters || {},
          input_params: attributes.input_parameters || {},
-@@ -259,27 +279,27 @@ export const getResources = ({ q, pageSize = 20, page = 1, sort, f, customFilter
+@@ -259,27 +280,27 @@ export const getResources = ({ q, pageSize = 20, page = 1, sort, f, customFilter
          page_size: pageSize,
          include: query.include || DEFAULT_INCLUDES,
          'filter[metadata-only]': false
@@ -323,7 +372,7 @@ index c59b5645..c45d0e73 100644
      ...paramsSerializer()
  }).then(({ data }) => pageResult(data, 'resources'));
  
-@@ -356,41 +376,49 @@ export const getDatasetsByName = (names) => {
+@@ -356,41 +377,49 @@ export const getDatasetsByName = (names) => {
          .then((results) => results.flat());
  };
  
@@ -389,7 +438,7 @@ index c59b5645..c45d0e73 100644
  
  export const getUserInfo = (apikey, accessToken) => axios.get(getEndpointUrl(USER_INFO), {
      headers: { ...(accessToken && { Authorization: `Bearer ${accessToken}` }) },
-@@ -442,6 +470,7 @@ export const getResourceTypes = () => {
+@@ -442,6 +471,7 @@ export const getResourceTypes = () => {
      if (availableResourceTypes) return Promise.resolve(availableResourceTypes);
      return axios.get(getEndpointUrl(RESOURCE_TYPES)).then(({ data }) => {
          const types = (data?.data || []).map((item) => ({
@@ -397,7 +446,7 @@ index c59b5645..c45d0e73 100644
              name: item.id,
              kind: item.attributes?.kind,
              count: item.attributes?.count || 0,
-@@ -548,7 +577,7 @@ export const getExecutionRequests = async({ action, resource, pageSize = 100, ..
+@@ -548,7 +578,7 @@ export const getExecutionRequests = async({ action, resource, pageSize = 100, ..
      let total = 0;
      let pages = 1;
      do {
@@ -406,7 +455,7 @@ index c59b5645..c45d0e73 100644
          const { data } = await axios.get(getEndpointUrl(EXECUTION_REQUEST), { params: query, ...paramsSerializer() });
          requests.push(...(data?.data || []).map((item) => getExecution({ data: item })));
          total = data?.meta?.page?.total || 0;
-@@ -652,23 +681,16 @@ export const uploadAsset = (pk, file) => {
+@@ -652,23 +682,16 @@ export const uploadAsset = (pk, file) => {
      }).then(({ data }) => {
          const item = data?.data;
          if (!item) return null;
