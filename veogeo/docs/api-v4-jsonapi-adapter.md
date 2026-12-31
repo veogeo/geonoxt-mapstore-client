@@ -60,6 +60,12 @@ MapStore's legacy `include[]=data` request for geoapps is not a JSON:API
 relationship include. The adapter drops that legacy flag and retrieves the
 configuration through `/geoapps/{id}/configuration/`.
 
+The MapStore GeoStory security epic ignores story resources that do not have a
+`data.layers` array and skips null layer entries. Protected layer services are
+still detected and prompt for credentials. This guard is applied through
+`patches/mapstore-protected-geostory-guard.patch`; its regression tests live in
+MapStore2's `web/client/epics/__tests__/security-test.js`.
+
 The focused contract suite is
 `client/js/api/geonode/v4/__tests__/index-test.js`; it covers generic JSON:API
 normalization, relationship resolution, pagination, v4 query translation,

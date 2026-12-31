@@ -13,19 +13,26 @@ import * as MapStoreGeoNodeApi from '@mapstore/framework/api/GeoNode';
 import {
     createMap,
     deleteAsset,
+    getDocuments,
+    getUserByPk,
+    getUsers,
     getCompactPermissionsByPk,
     getAssetsByPk,
     getDatasetsByName,
     getMapByPk,
+    getMaps,
     getResources,
     getGroups,
     getExecutionRequests,
+    getGeoApps,
     getLinkedResourcesByPk,
     getMapWithLinkedResourcesByPk,
     getGeoAppByPk,
     removeLinkedResourcesByPk,
     updateCompactPermissionsByPk,
     updateMap,
+    normalizeJsonApiResource,
+    normalizeJsonApiCollection,
     toMapStoreCatalogResponse
 } from '../index';
 import { toV4Params } from '../constants';
@@ -139,6 +146,86 @@ describe('GeoNode v4 resource API adapter', () => {
         });
     });
 
+    it('normalizes JSON:API ids, attributes and relationships through one generic adapter', () => {
+        const resource = normalizeJsonApiResource({
+            type: 'users',
+            id: '7',
+            attributes: { username: 'ana', 'first-name': 'Ana', 'is-superuser': false },
+            relationships: {
+                group: { data: { type: 'groups', id: '8' } },
+                'thesaurus-keywords': { data: [{ type: 'thesaurus-keywords', id: 'term-1' }] },
+                organization: { data: null }
+            }
+        }, {
+            included: [
+                { type: 'groups', id: '8', attributes: { title: 'Researchers', 'logo-url': '/logo.png' } },
+                { type: 'thesaurus-keywords', id: 'term-1', attributes: { 'alt-label': 'Water' } }
+            ]
+        });
+
+        expect(resource.id).toBe(7);
+        expect(resource.pk).toBe(7);
+        expect(resource.first_name).toBe('Ana');
+        expect(resource.is_superuser).toBe(false);
+        expect(resource.group.name).toBe('Researchers');
+        expect(resource.group.logo).toBe('/logo.png');
+        expect(resource.tkeywords[0].alt_label).toBe('Water');
+        expect(resource.organization).toBe(null);
+        expect(normalizeJsonApiCollection({ data: [] })).toEqual([]);
+        expect(normalizeJsonApiResource({ id: 'opaque-id', attributes: null, relationships: null }, { included: null }))
+            .toEqual({ id: 'opaque-id', pk: 'opaque-id' });
+    });
+
+    it('keeps MapStore user adapters on the shared JSON:API normalization', async() => {
+        mockAxios.onGet('/api/v4/users/').reply(200, {
+            data: [{
+                type: 'users',
+                id: '9',
+                attributes: { username: 'ana', 'first-name': 'Ana', 'avatar-url': '/ana.png', 'is-superuser': false }
+            }],
+            links: {},
+            meta: { page: { total: 1 } }
+        });
+        mockAxios.onGet('/api/v4/users/9/').reply(200, {
+            data: { type: 'users', id: '9', attributes: { username: 'ana', 'first-name': 'Ana' } }
+        });
+
+        const page = await getUsers({ 'filter{is_superuser}': false });
+        const detail = await getUserByPk(9);
+        expect(page.users[0]).toEqual({
+            username: 'ana', first_name: 'Ana', avatar_url: '/ana.png', is_superuser: false,
+            id: 9, pk: 9, avatar: '/ana.png'
+        });
+        expect(detail).toEqual({ username: 'ana', first_name: 'Ana', id: 9, pk: 9 });
+        expect(mockAxios.history.get[0].params['filter[is-superuser]']).toBe(false);
+    });
+
+    it('rejects filters that do not belong to the requested collection', () => {
+        expect(() => getUsers({ 'filter[bbox]': '0,0,1,1' })).toThrow(/filter\[bbox\].*endpoint/);
+        expect(() => getGroups({ 'filter[is-superuser]': true })).toThrow(/filter\[is-superuser\].*endpoint/);
+        expect(() => getMaps({ 'filter[alternate]': 'dataset-only' })).toThrow(/filter\[alternate\].*endpoint/);
+        expect(() => getMaps({ 'filter[subtype]': 'vector' })).toThrow(/filter\[subtype\].*endpoint/);
+        expect(() => getDocuments({ 'filter[application-type]': 'document' })).toThrow(/filter\[application-type\].*endpoint/);
+        expect(() => getGeoApps({ 'filter[resource-type]': 'geoapp' })).toThrow(/filter\[resource-type\].*endpoint/);
+        expect(() => getGeoAppByPk(17, { 'filter[application-type]': 'geostory' })).toThrow(/filter\[application-type\].*endpoint/);
+    });
+
+    it('loads geoapp configuration through its v4 route instead of sending legacy include[]=data', async() => {
+        mockAxios.onGet('/api/v4/geoapps/').reply(200, {
+            data: [{ type: 'resources', id: '17', attributes: { title: 'Synthetic viewer', 'resource-type': 'geoapp' } }],
+            links: {},
+            meta: { page: { total: 1 } }
+        });
+        mockAxios.onGet('/api/v4/geoapps/17/configuration/').reply(200, {
+            data: { attributes: { configuration: { layers: [] } } }
+        });
+
+        const result = await getGeoApps({ 'include[]': 'data', 'filter{resource_type}': 'geostory' });
+        expect(mockAxios.history.get[0].params['include[]']).toBe(undefined);
+        expect(mockAxios.history.get[0].params['filter[application-type]']).toBe('geostory');
+        expect(result.resources[0].data).toEqual({ layers: [] });
+    });
+
     it('routes MapStore catalog search through v4 and keeps its catalog response shape', async() => {
         mockAxios.onGet('https://catalog.example.test/api/v4/resources/').reply((config) => [200, {
             data: [{ type: 'resources', id: '19', attributes: { 'resource-type': 'dataset', title: 'Synthetic roads' } }],
@@ -160,7 +247,7 @@ describe('GeoNode v4 resource API adapter', () => {
         expect(request.params['page[number]']).toBe(3);
         expect(request.params['page[size]']).toBe(4);
         expect(request.params['filter[search]']).toBe('roads');
-        expect(request.params['filter[resource-types]']).toBe('dataset');
+        expect(request.params['filter[application-types]']).toBe('dataset');
         expect(request.params['filter[approved]']).toBe(true);
         expect(request.params.sort).toBe('title');
         expect(result.numberOfRecordsMatched).toBe(9);
@@ -195,8 +282,8 @@ describe('GeoNode v4 resource API adapter', () => {
             'filter[categories]': 'climate',
             'filter[keywords]': 'water',
             'filter[regions]': 'MX',
-            'filter[resource-type]': 'mapviewer',
-            'filter[resource-types]': 'document',
+            'filter[application-type]': 'mapviewer',
+            'filter[application-types]': 'document',
             'filter[subtypes]': 'image',
             'filter[alternates]': 'dataset-1',
             'filter[approved]': true,

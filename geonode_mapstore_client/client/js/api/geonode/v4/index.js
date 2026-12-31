@@ -47,13 +47,16 @@ import {
     getEndpoints as getV4Endpoints,
     getEndpointUrl,
     getQueryParams,
-    toV4Params
+    toV4Params,
+    V4_COLLECTION_FILTERS
 } from './constants';
 
 const DEFAULT_INCLUDES = 'owner,category,group,keywords,thesaurus-keywords,regions,license,restriction-code-type,spatial-representation-type,executions';
 const idValue = (id) => (/^\d+$/.test(String(id)) && Number.isSafeInteger(Number(id)) ? Number(id) : id);
 const kebabToSnake = (value) => value.replace(/-([a-z])/g, (_match, letter) => `_${letter}`);
-const normalizeAttributes = (attributes = {}) => Object.entries(attributes).reduce((result, [key, value]) => ({
+const normalizeAttributes = (attributes = {}) => Object.entries(
+    attributes && typeof attributes === 'object' && !Array.isArray(attributes) ? attributes : {}
+).reduce((result, [key, value]) => ({
     ...result,
     [kebabToSnake(key)]: value
 }), {});
@@ -61,7 +64,9 @@ const normalizeDownloadUrls = (values) => Array.isArray(values)
     ? values.map((value) => normalizeAttributes(value))
     : values;
 
-const indexedIncluded = (body = {}) => new Map((body.included || []).map((item) => [`${item.type}:${item.id}`, item]));
+const indexedIncluded = (body = {}) => new Map((Array.isArray(body?.included) ? body.included : [])
+    .filter((item) => item?.type !== undefined && item?.id !== undefined)
+    .map((item) => [`${item.type}:${item.id}`, item]));
 
 const normalizeIncluded = (item) => {
     if (!item) return null;
@@ -86,36 +91,52 @@ const normalizeIncluded = (item) => {
     return normalized;
 };
 
-const normalizeResource = (item, body = {}) => {
+/** Normalize the JSON:API envelope without imposing a domain-specific model. */
+export const normalizeJsonApiResource = (item, body = {}) => {
     if (!item) return null;
-    const attrs = normalizeAttributes(item.attributes);
     const resource = {
-        ...attrs,
-        description: attrs.description ?? attrs.abstract,
-        raw_abstract: attrs.raw_abstract ?? attrs.abstract,
+        ...normalizeAttributes(item.attributes),
         id: idValue(item.id),
-        pk: idValue(item.id),
-        resource_kind: attrs.resource_type,
-        resource_type: attrs.application_type || attrs.resource_type,
-        sourcetype: attrs.source_type,
-        perms: attrs.perms || attrs.permissions || [],
-        download_urls: normalizeDownloadUrls(attrs.download_urls),
-        href: attrs.download_url || attrs.link || item.links?.self,
-        tkeywords: attrs.thesaurus_keywords || []
+        pk: idValue(item.id)
     };
     const included = indexedIncluded(body);
-    Object.entries(item.relationships || {}).forEach(([key, relationship]) => {
+    const relationships = item.relationships && typeof item.relationships === 'object' && !Array.isArray(item.relationships)
+        ? item.relationships
+        : {};
+    Object.entries(relationships).forEach(([key, relationship]) => {
         const relationshipData = relationship?.data;
-        const relationType = Array.isArray(relationshipData) ? 'many' : 'one';
+        if (relationshipData === undefined) return;
         const values = (Array.isArray(relationshipData) ? relationshipData : [relationshipData])
             .filter(Boolean)
             .map((reference) => normalizeIncluded(included.get(`${reference.type}:${reference.id}`) || reference));
-        const value = relationType === 'many' ? values : values[0] || null;
+        const value = Array.isArray(relationshipData) ? values : values[0] || null;
         const field = {
             'thesaurus-keywords': 'tkeywords'
         }[key] || kebabToSnake(key);
         resource[field] = value;
     });
+    return resource;
+};
+
+export const normalizeJsonApiCollection = (body = {}) => (Array.isArray(body?.data)
+    ? body.data.map((item) => normalizeJsonApiResource(item, body))
+    : []);
+
+const normalizeResource = (item, body = {}) => {
+    if (!item) return null;
+    const attrs = normalizeAttributes(item.attributes);
+    const resource = {
+        ...normalizeJsonApiResource(item, body),
+        description: attrs.description ?? attrs.abstract,
+        raw_abstract: attrs.raw_abstract ?? attrs.abstract,
+        resource_kind: attrs.resource_type,
+        resource_type: attrs.application_type || attrs.resource_type,
+        sourcetype: attrs.source_type,
+        perms: attrs.perms || attrs.permissions || [],
+        download_urls: normalizeDownloadUrls(attrs.download_urls),
+        href: attrs.download_url || attrs.link || item.links?.self
+    };
+    resource.tkeywords = resource.tkeywords || attrs.thesaurus_keywords || [];
     if (resource.group) {
         resource.group = { ...resource.group, name: resource.group.name || resource.group.title };
     }
@@ -187,7 +208,8 @@ const updateConfiguration = (collection, pk, configuration) => axios.put(detailU
 }).then(({ data }) => data?.data?.attributes?.configuration ?? configuration);
 
 const getResourceDetail = (collection, id, kind, params = {}, baseUrl) => axios.get(detailUrl(collection, id, '', baseUrl), {
-    params: includeParams(toV4Params(params)),
+    // Detail routes expose representation controls, never collection filters.
+    params: includeParams(toV4Params(params, [])),
     ...paramsSerializer()
 }).then(({ data }) => withConfiguration(normalizeResource(data?.data, data), kind, baseUrl));
 
@@ -228,11 +250,10 @@ const patchResource = (collection, id, body) => {
 const getExecution = (body = {}) => {
     const item = body.data;
     if (!item) return null;
-    const attributes = normalizeAttributes(item.attributes);
+    const attributes = normalizeJsonApiResource(item, body);
     return {
         ...attributes,
         exec_id: item.id,
-        id: item.id,
         status_url: attributes.status_url,
         output_params: attributes.output_parameters || {},
         input_params: attributes.input_parameters || {},
@@ -259,27 +280,27 @@ export const getResources = ({ q, pageSize = 20, page = 1, sort, f, customFilter
         page_size: pageSize,
         include: query.include || DEFAULT_INCLUDES,
         'filter[metadata-only]': false
-    });
+    }, V4_COLLECTION_FILTERS[RESOURCES]);
     return axios.get(getEndpointUrl(RESOURCES, '', baseUrl), { params: requestParams, ...config, ...paramsSerializer() })
         .then(({ data }) => pageResult(data));
 };
 
 export const getMaps = ({ q, pageSize = 20, page = 1, sort, baseUrl, ...params }) => axios.get(getEndpointUrl(MAPS, '', baseUrl), {
-    params: toV4Params({ ...params, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: params.include || DEFAULT_INCLUDES }),
+    params: toV4Params({ ...params, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: params.include || DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[MAPS]),
     ...paramsSerializer()
 }).then(({ data }) => pageResult(data, 'resources'));
 
 export const getDocuments = ({ q, pageSize = 10, page = 1, sort, f, customFilters = [], config, baseUrl, ...params }) => {
     const query = getQueryParams({ ...params, f }, customFilters);
     return axios.get(getEndpointUrl(DOCUMENTS, '', baseUrl), {
-        params: toV4Params({ ...query, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: query.include || DEFAULT_INCLUDES }),
+        params: toV4Params({ ...query, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: query.include || DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[DOCUMENTS]),
         ...config,
         ...paramsSerializer()
     }).then(({ data }) => pageResult(data, 'resources'));
 };
 
 export const getDocumentsByDocType = (docType = 'image', { q, pageSize = 20, page = 1, sort, ...params } = {}) => axios.get(getEndpointUrl(DOCUMENTS), {
-    params: toV4Params({ ...params, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), 'filter[subtype]': docType, page, page_size: pageSize, include: params.include || DEFAULT_INCLUDES }),
+    params: toV4Params({ ...params, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), 'filter[subtype]': docType, page, page_size: pageSize, include: params.include || DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[DOCUMENTS]),
     ...paramsSerializer()
 }).then(({ data }) => pageResult(data, 'resources'));
 
@@ -356,41 +377,49 @@ export const getDatasetsByName = (names) => {
         .then((results) => results.flat());
 };
 
-export const getGeoApps = ({ q, pageSize = 20, page = 1, sort, ...params } = {}) => axios.get(getEndpointUrl(GEOAPPS), {
-    params: toV4Params({ ...params, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: DEFAULT_INCLUDES }),
-    ...paramsSerializer()
-}).then(({ data }) => {
-    const resources = normalizeCollection(data);
-    return Promise.all(resources.map((resource) => withConfiguration(resource, 'geoapp')))
-        .then((configured) => ({ ...pageResult(data), resources: configured }));
-});
+export const getGeoApps = ({ q, pageSize = 20, page = 1, sort, ...params } = {}) => {
+    const query = { ...params };
+    // The legacy MapStore catalog requested configuration as include[]=data.
+    // API v4 serves configuration from the resource configuration endpoint.
+    delete query['include[]'];
+    return axios.get(getEndpointUrl(GEOAPPS), {
+        params: toV4Params({ ...query, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[GEOAPPS]),
+        ...paramsSerializer()
+    }).then(({ data }) => {
+        const resources = normalizeCollection(data);
+        return Promise.all(resources.map((resource) => withConfiguration(resource, 'geoapp')))
+            .then((configured) => ({ ...pageResult(data), resources: configured }));
+    });
+};
 
 export const getUsers = ({ q, page = 1, pageSize = 20, config, ...params } = {}) => axios.get(getEndpointUrl(USERS), {
     ...config,
-    params: toV4Params({ ...params, ...(q && { search: q }), page, page_size: pageSize }),
+    params: toV4Params({ ...params, ...(q && { search: q }), page, page_size: pageSize }, V4_COLLECTION_FILTERS[USERS]),
     ...paramsSerializer()
 }).then(({ data }) => ({
     total: data?.meta?.page?.total || 0,
     isNextPageAvailable: !!data?.links?.next,
-    users: (data?.data || []).map((item) => ({ ...normalizeAttributes(item.attributes), id: idValue(item.id), pk: idValue(item.id), avatar: item.attributes?.['avatar-url'], is_superuser: item.attributes?.['is-superuser'] }))
+    users: normalizeJsonApiCollection(data).map((user) => {
+        return { ...user, avatar: user.avatar_url || user.avatar, is_superuser: user.is_superuser };
+    })
 }));
 
 export const getGroups = ({ q, page = 1, pageSize = 20, config, ...params } = {}) => axios.get(getEndpointUrl(GROUPS), {
     ...config,
-    params: toV4Params({ ...params, ...(q && { search: q }), page, page_size: pageSize }),
+    params: toV4Params({ ...params, ...(q && { search: q }), page, page_size: pageSize }, V4_COLLECTION_FILTERS[GROUPS]),
     ...paramsSerializer()
 }).then(({ data }) => {
-    const groups = (data?.data || []).map((item) => {
-        const attrs = normalizeAttributes(item.attributes);
-        const profile = { ...attrs, id: idValue(item.id), pk: idValue(item.id), name: attrs.title, logo: attrs.logo_url };
-        return { ...profile, group: { ...profile, pk: idValue(item.id), name: attrs.title } };
+    const groups = normalizeJsonApiCollection(data).map((profile) => {
+        profile.name = profile.title;
+        profile.logo = profile.logo_url;
+        return { ...profile, group: { ...profile, name: profile.title } };
     });
     return { total: data?.meta?.page?.total || 0, isNextPageAvailable: !!data?.links?.next, groups, group_profiles: groups };
 });
 
 export const getUserByPk = (pk, apikey) => axios.get(getEndpointUrl(USERS, String(pk)), {
     params: { ...(apikey && { apikey }) }
-}).then(({ data }) => ({ ...normalizeAttributes(data?.data?.attributes), id: idValue(data?.data?.id), pk: idValue(data?.data?.id) }));
+}).then(({ data }) => normalizeJsonApiResource(data?.data, data));
 
 export const getUserInfo = (apikey, accessToken) => axios.get(getEndpointUrl(USER_INFO), {
     headers: { ...(accessToken && { Authorization: `Bearer ${accessToken}` }) },
@@ -442,6 +471,7 @@ export const getResourceTypes = () => {
     if (availableResourceTypes) return Promise.resolve(availableResourceTypes);
     return axios.get(getEndpointUrl(RESOURCE_TYPES)).then(({ data }) => {
         const types = (data?.data || []).map((item) => ({
+            ...normalizeJsonApiResource(item, data),
             name: item.id,
             kind: item.attributes?.kind,
             count: item.attributes?.count || 0,
@@ -548,7 +578,7 @@ export const getExecutionRequests = async({ action, resource, pageSize = 100, ..
     let total = 0;
     let pages = 1;
     do {
-        const query = toV4Params({ ...params, ...(action && { 'filter[action]': action }), ...(resource && { 'filter[resource]': resource }), page, page_size: pageSize, sort: '-created' });
+        const query = toV4Params({ ...params, ...(action && { 'filter[action]': action }), ...(resource && { 'filter[resource]': resource }), page, page_size: pageSize, sort: '-created' }, V4_COLLECTION_FILTERS[EXECUTION_REQUEST]);
         const { data } = await axios.get(getEndpointUrl(EXECUTION_REQUEST), { params: query, ...paramsSerializer() });
         requests.push(...(data?.data || []).map((item) => getExecution({ data: item })));
         total = data?.meta?.page?.total || 0;
@@ -652,23 +682,16 @@ export const uploadAsset = (pk, file) => {
     }).then(({ data }) => {
         const item = data?.data;
         if (!item) return null;
-        const attrs = normalizeAttributes(item.attributes);
-        return Promise.resolve({
-            ...attrs,
-            id: idValue(item.id),
-            pk: idValue(item.id),
-            download_url: attrs.download_url,
-            linkUrl: attrs.link
-        });
+        const asset = normalizeJsonApiResource(item, data);
+        return Promise.resolve({ ...asset, linkUrl: asset.link });
     });
 };
 
 export const deleteAsset = (pk, assetId) => axios.delete(detailUrl(RESOURCES, `${pk}/assets/${assetId}`));
 
 export const getAssetsByPk = (pk) => axios.get(detailUrl(RESOURCES, pk, 'assets'))
-    .then(({ data }) => (data?.data || []).map((item) => {
-        const attrs = normalizeAttributes(item.attributes);
-        return { ...attrs, id: idValue(item.id), pk: idValue(item.id), download_url: attrs.download_url, linkUrl: attrs.link };
+    .then(({ data }) => normalizeJsonApiCollection(data).map((asset) => {
+        return { ...asset, linkUrl: asset.link };
     }));
 
 export const createDataset = (body) => axios.post(getEndpointUrl(UPLOADS, 'upload'), body)
