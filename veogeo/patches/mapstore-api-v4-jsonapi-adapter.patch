@@ -116,6 +116,12 @@ index 19246ae9..eed07ffd 100644
      it('routes MapStore catalog search through v4 and keeps its catalog response shape', async() => {
          mockAxios.onGet('https://catalog.example.test/api/v4/resources/').reply((config) => [200, {
              data: [{ type: 'resources', id: '19', attributes: { 'resource-type': 'dataset', title: 'Synthetic roads' } }],
+@@ -162,4 +248,4 @@ describe('GeoNode v4 resource API adapter', () => {
+         expect(request.params['page[size]']).toBe(4);
+         expect(request.params['filter[search]']).toBe('roads');
+-        expect(request.params['filter[resource-types]']).toBe('dataset');
++        expect(request.params['filter[application-types]']).toBe('dataset');
+         expect(request.params['filter[approved]']).toBe(true);
 @@ -195,8 +281,8 @@ describe('GeoNode v4 resource API adapter', () => {
              'filter[categories]': 'climate',
              'filter[keywords]': 'water',
