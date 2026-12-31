@@ -2,10 +2,11 @@ diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-te
 index 19246ae9..eed07ffd 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
-@@ -13,19 +13,25 @@ import * as MapStoreGeoNodeApi from '@mapstore/framework/api/GeoNode';
+@@ -13,19 +13,26 @@ import * as MapStoreGeoNodeApi from '@mapstore/framework/api/GeoNode';
  import {
      createMap,
      deleteAsset,
++    getDocuments,
 +    getUserByPk,
 +    getUsers,
      getCompactPermissionsByPk,
