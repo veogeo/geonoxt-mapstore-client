@@ -17,5 +17,3 @@ GeoNoXT-specific MapStore code and framework patches live in `veogeo/` in this
 repository. The wheel workflow applies `veogeo/apply-overlay.sh` before linting,
 testing, and compiling. Keep the package baseline and pinned MapStore2 submodule
 clean; deployment and static-file configuration belongs in the GeoNode repo.
-The JSON:API response and endpoint filter contracts are documented in
-[`veogeo/docs/api-v4-jsonapi-adapter.md`](veogeo/docs/api-v4-jsonapi-adapter.md).

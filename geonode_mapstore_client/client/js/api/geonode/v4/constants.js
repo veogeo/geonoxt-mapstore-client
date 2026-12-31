@@ -123,34 +123,7 @@ export const getQueryParams = (params = {}, customFilters = []) => {
     return mergeCustomQuery(omit(params, 'f'), customQuery);
 };
 
-const RESOURCE_FILTERS = Object.freeze([
-    'id', 'ids', 'exclude-ids', 'owner-ids', 'categories', 'keywords', 'regions', 'uuid',
-    'alternate', 'alternates', 'title', 'owner', 'category', 'group', 'type', 'resource-type',
-    'resource-types', 'subtype', 'subtypes', 'keyword', 'keyword-all', 'thesaurus-keyword',
-    'region', 'published', 'approved', 'featured', 'advertised', 'favorite', 'search', 'bbox',
-    'metadata-only'
-]);
-
-const NON_DATASET_RESOURCE_FILTERS = Object.freeze(RESOURCE_FILTERS.filter((name) => !['alternate', 'alternates'].includes(name)));
-
-/** Filters accepted by the corresponding API v4 collection endpoint. */
-export const V4_COLLECTION_FILTERS = Object.freeze({
-    resources: RESOURCE_FILTERS,
-    datasets: RESOURCE_FILTERS,
-    maps: NON_DATASET_RESOURCE_FILTERS,
-    documents: NON_DATASET_RESOURCE_FILTERS,
-    geoapps: NON_DATASET_RESOURCE_FILTERS,
-    users: Object.freeze([
-        'ids', 'exclude-ids', 'owners-only', 'is-superuser', 'resource-type', 'resource-title', 'group', 'username', 'search'
-    ]),
-    groups: Object.freeze([
-        'ids', 'exclude-ids', 'auth-group-ids', 'title', 'slug', 'access', 'category', 'category-ids', 'category-slugs', 'search'
-    ]),
-    executionrequest: Object.freeze(['action', 'resource'])
-});
-
-/** Translate legacy and MapStore query spellings to the API v4 query grammar. */
-export const toV4Params = (input = {}, allowedFilters) => {
+export const toV4Params = (input = {}) => {
     const result = {};
     const filterMap = {
         'filter{pk}': 'filter[id]',
@@ -195,15 +168,5 @@ export const toV4Params = (input = {}, allowedFilters) => {
             : value;
         result[target] = normalized;
     });
-    if (allowedFilters) {
-        const allowed = new Set(allowedFilters);
-        Object.keys(result).forEach((key) => {
-            if (!key.startsWith('filter')) return;
-            const match = /^filter\[([^\[\]]+)\]$/.exec(key);
-            if (!match || !allowed.has(match[1])) {
-                throw new TypeError(`Unsupported API v4 filter "${key}" for this endpoint.`);
-            }
-        });
-    }
     return result;
 };
