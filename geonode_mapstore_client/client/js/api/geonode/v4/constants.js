@@ -123,7 +123,48 @@ export const getQueryParams = (params = {}, customFilters = []) => {
     return mergeCustomQuery(omit(params, 'f'), customQuery);
 };
 
-export const toV4Params = (input = {}) => {
+const RESOURCE_FILTERS = Object.freeze([
+    'id', 'ids', 'exclude-ids', 'owner-ids', 'categories', 'keywords', 'regions', 'uuid',
+    'alternate', 'alternates', 'title', 'owner', 'category', 'group', 'resource-type', 'resource-types',
+    'application-type', 'application-types', 'subtype', 'subtypes', 'keyword', 'keyword-all', 'thesaurus-keyword',
+    'region', 'published', 'approved', 'featured', 'advertised', 'favorite', 'search', 'bbox',
+    'metadata-only'
+]);
+
+const withoutResourceFilters = (...excluded) => Object.freeze(
+    RESOURCE_FILTERS.filter((name) => !excluded.includes(name))
+);
+const DATASET_RESOURCE_FILTERS = withoutResourceFilters(
+    'resource-type', 'resource-types', 'application-type', 'application-types'
+);
+const MAP_RESOURCE_FILTERS = withoutResourceFilters(
+    'alternate', 'alternates', 'resource-type', 'resource-types', 'application-type', 'application-types', 'subtype', 'subtypes'
+);
+const DOCUMENT_RESOURCE_FILTERS = withoutResourceFilters(
+    'alternate', 'alternates', 'resource-type', 'resource-types', 'application-type', 'application-types'
+);
+const GEOAPP_RESOURCE_FILTERS = withoutResourceFilters(
+    'alternate', 'alternates', 'resource-type', 'resource-types', 'subtype', 'subtypes'
+);
+
+/** Filters accepted by the corresponding API v4 collection endpoint. */
+export const V4_COLLECTION_FILTERS = Object.freeze({
+    resources: RESOURCE_FILTERS,
+    datasets: DATASET_RESOURCE_FILTERS,
+    maps: MAP_RESOURCE_FILTERS,
+    documents: DOCUMENT_RESOURCE_FILTERS,
+    geoapps: GEOAPP_RESOURCE_FILTERS,
+    users: Object.freeze([
+        'ids', 'exclude-ids', 'owners-only', 'is-superuser', 'resource-type', 'resource-title', 'group', 'username', 'search'
+    ]),
+    groups: Object.freeze([
+        'ids', 'exclude-ids', 'auth-group-ids', 'title', 'slug', 'access', 'category', 'category-ids', 'category-slugs', 'search'
+    ]),
+    executionrequest: Object.freeze(['action', 'resource'])
+});
+
+/** Translate legacy and MapStore query spellings to the API v4 query grammar. */
+export const toV4Params = (input = {}, allowedFilters) => {
     const result = {};
     const filterMap = {
         'filter{pk}': 'filter[id]',
@@ -135,8 +176,8 @@ export const toV4Params = (input = {}) => {
         'filter{category.identifier.in}': 'filter[categories]',
         'filter{keywords.slug.in}': 'filter[keywords]',
         'filter{regions.code.in}': 'filter[regions]',
-        'filter{resource_type}': 'filter[resource-type]',
-        'filter{resource_type.in}': 'filter[resource-types]',
+        'filter{resource_type}': 'filter[application-type]',
+        'filter{resource_type.in}': 'filter[application-types]',
         'filter{is_published}': 'filter[published]',
         'filter{is_approved}': 'filter[approved]',
         'filter{subtype.in}': 'filter[subtypes]',
@@ -168,5 +209,15 @@ export const toV4Params = (input = {}) => {
             : value;
         result[target] = normalized;
     });
+    if (allowedFilters) {
+        const allowed = new Set(allowedFilters);
+        Object.keys(result).forEach((key) => {
+            if (!key.startsWith('filter')) return;
+            const match = /^filter\[([^\[\]]+)\]$/.exec(key);
+            if (!match || !allowed.has(match[1])) {
+                throw new TypeError(`Unsupported API v4 filter "${key}" for this endpoint.`);
+            }
+        });
+    }
     return result;
 };

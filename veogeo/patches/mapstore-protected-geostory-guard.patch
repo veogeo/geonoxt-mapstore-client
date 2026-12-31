@@ -1,0 +1,69 @@
+diff --git a/web/client/epics/__tests__/security-test.js b/web/client/epics/__tests__/security-test.js
+index b1620e49c..fadb0ea3d 100644
+--- a/web/client/epics/__tests__/security-test.js
++++ b/web/client/epics/__tests__/security-test.js
+@@ -8,11 +8,40 @@
+ import expect from 'expect';
+ 
+ import { testEpic, addTimeoutEpic, TEST_TIMEOUT } from './epicTestUtils';
+-import { refreshLayersOnRulesUpdateEpic } from '../security';
+-import { loadRequestsRules } from '../../actions/security';
++import { checkProtectedContentGeostoryEpic, refreshLayersOnRulesUpdateEpic } from '../security';
++import { loadRequestsRules, setShowModalStatus, SET_PROTECTED_SERVICES } from '../../actions/security';
+ import { CHANGE_LAYER_PROPERTIES } from '../../actions/layers';
++import { setCurrentStory } from '../../actions/geostory';
+ 
+ describe('security epics', () => {
++    it('ignores GeoStory resources without a layer array', (done) => {
++        const story = {
++            resources: [
++                { id: 1 },
++                { id: 2, data: {} },
++                { id: 3, data: { layers: null } }
++            ]
++        };
++        testEpic(checkProtectedContentGeostoryEpic, 1, setCurrentStory(story), actions => {
++            expect(actions).toEqual([setShowModalStatus(false)]);
++        }, {}, done);
++    });
++
++    it('still detects protected layers while ignoring null layer entries', (done) => {
++        const story = {
++            resources: [
++                { data: {} },
++                { data: { layers: [null, { url: '/geoserver/wms', security: { sourceId: 'service-1' } }] } }
++            ]
++        };
++        testEpic(checkProtectedContentGeostoryEpic, 2, setCurrentStory(story), actions => {
++            expect(actions[0].type).toBe(SET_PROTECTED_SERVICES);
++            expect(actions[0].protectedServices.map(({ protectedId, url }) => ({ protectedId, url }))).toEqual([
++                { protectedId: 'service-1', url: '/geoserver/wms' }
++            ]);
++            expect(actions[1]).toEqual(setShowModalStatus(true));
++        }, {}, done);
++    });
+     it('refreshLayersOnRulesUpdateEpic refreshes the layers a changed rule applies to', (done) => {
+         const rules = [
+             { urlPattern: '^\\/geoserver\\/', params: { authkey: '${securityToken}' } },
+diff --git a/web/client/epics/security.js b/web/client/epics/security.js
+index fb088a409..ef70c97d2 100644
+--- a/web/client/epics/security.js
++++ b/web/client/epics/security.js
+@@ -185,12 +185,12 @@ export const checkProtectedContentGeostoryEpic = (action$) =>
+         .switchMap((action) => {
+             const resources = action.story?.resources || [];
+             const layers = resources?.reduce((p, c) => {
+-                return p.concat(c?.data?.layers
+-                    ?.map(layer => {
+-                        return { protectedId: layer?.security?.sourceId, url: layer.url };
++                const resourceLayers = Array.isArray(c?.data?.layers) ? c.data.layers : [];
++                return p.concat(resourceLayers
++                    .map(layer => {
++                        return { protectedId: layer?.security?.sourceId, url: layer?.url };
+                     })
+-                    .filter(v => !!v.protectedId)
+-                );
++                    .filter(v => !!v.protectedId));
+             }, []);
+             const protectedServices = uniqBy(layers, "protectedId")
+                 .map(({ protectedId, url }) => {
