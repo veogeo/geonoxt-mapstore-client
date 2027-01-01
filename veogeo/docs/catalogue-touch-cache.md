@@ -8,17 +8,21 @@ Django template tag, then catalogue-touch-link.patch and
 catalogue-touch-style.patch to the isolated MapStore2 build context.
 The tag fingerprints deployed entry files once per process. The resource card
 keeps its interactive and active classes, opens a read-only resource on the
-first `touchend` (even when `matchMedia` reports a hybrid pointer), and ignores
-the browser's follow-up synthetic click. Buttons and meaningful nested links
-keep their own behavior. The touch stylesheet keeps action menus visible and
-adds a pressed-card shadow without removing the card highlight.
+first `pointerup` or `touchend`, including hybrid-pointer browsers where the
+media query misses touch. The browser's follow-up default navigation is
+canceled while its bubble is preserved for card selection. Buttons and
+meaningful nested links keep their own behavior.
+The touch stylesheet keeps action menus visible and adds a pressed-card shadow
+without removing the card highlight.
 
 The touch handler opens the resource from non-link areas of the card. Same-tab
 navigation uses `window.location.assign`; a nested link's explicit target is
 preserved. `readOnly` controls editing, so it must not block resource
-navigation. The tests dispatch coordinate-bearing `touchstart`/`touchend`
-events followed by the synthetic `click`, assert one navigation, verify action
-controls do not navigate, and check the active card class.
+navigation. A card wrapper's own `role="button"` is not treated as a nested
+action; real buttons and menu items inside the card keep their own behavior.
+The tests dispatch coordinate-bearing `touchstart`/`touchend` events followed
+by the synthetic `click`, assert one navigation and one selection, verify
+action controls do not navigate, and check the active card class.
 
 The initial API v4 endpoint discovery, resource collection, detail, and
 configuration GETs retry transient network/5xx failures. Endpoint discovery
