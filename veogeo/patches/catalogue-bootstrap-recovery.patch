@@ -2,15 +2,16 @@ diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-te
 index 199c1b7..1a78c17 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
-@@ -29,6 +29,7 @@ import {
+@@ -29,6 +29,8 @@ import {
      getMapWithLinkedResourcesByPk,
      getGeoAppByPk,
      getResourceByPk,
 +    getEndpoints,
++    getEndpointsWithRetry,
      removeLinkedResourcesByPk,
      updateCompactPermissionsByPk,
      updateMap,
-@@ -341,6 +342,43 @@ describe('GeoNode v4 resource API adapter', () => {
+@@ -341,6 +342,31 @@ describe('GeoNode v4 resource API adapter', () => {
          ]);
      });
  
@@ -26,29 +27,17 @@ index 199c1b7..1a78c17 100644
 +    });
 +
 +    it('stops after bounded API v4 endpoint discovery failures so bootstrap can show recovery UI', async() => {
-+        const originalSetTimeout = global.setTimeout;
-+        global.setTimeout = (callback, delay, ...args) => {
-+            if ([250, 750, 1500, 3000, 6000].includes(delay)) {
-+                Promise.resolve().then(callback);
-+                return 0;
-+            }
-+            return originalSetTimeout(callback, delay, ...args);
-+        };
++        mockAxios.onGet('/api/v4/').reply(503, { detail: 'starting' });
++        let error;
 +        try {
-+            mockAxios.onGet('/api/v4/').reply(503, { detail: 'starting' });
-+            let error;
-+            try {
-+                await getEndpoints();
-+            } catch (requestError) {
-+                error = requestError;
-+            }
-+
-+            expect(error?.response?.status).toBe(503);
-+            expect(mockAxios.history.get.length).toBe(6);
-+            expect(mockAxios.history.get.every(({ timeout }) => timeout === 8000)).toBe(true);
-+        } finally {
-+            global.setTimeout = originalSetTimeout;
++            await getEndpointsWithRetry(() => Promise.resolve());
++        } catch (requestError) {
++            error = requestError;
 +        }
++
++        expect(error?.response?.status).toBe(503);
++        expect(mockAxios.history.get.length).toBe(6);
++        expect(mockAxios.history.get.every(({ timeout }) => timeout === 8000)).toBe(true);
 +    });
 +
      it('translates every legacy filter form used by active first-party consumers', () => {
@@ -78,15 +67,16 @@ diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/index.js b/geonode
 index d05aecc..c6d29f4 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v4/index.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v4/index.js
-@@ -300,7 +300,27 @@ const getExecution = (body = {}) => {
+@@ -300,7 +300,28 @@ const getExecution = (body = {}) => {
  
  const getExecutionUrl = (id, status = false) => getEndpointUrl(EXECUTION_REQUEST, `${id}${status ? '/status' : ''}`);
  
 -export const getEndpoints = getV4Endpoints;
 +const ENDPOINT_DISCOVERY_RETRY_DELAYS = [250, 750, 1500, 3000, 6000];
 +const ENDPOINT_DISCOVERY_TIMEOUT_MS = 8000;
++const defaultEndpointDiscoverySleep = delay => new Promise(resolve => setTimeout(resolve, delay));
 +
-+const getEndpointsWithRetry = async() => {
++export const getEndpointsWithRetry = async(sleep = defaultEndpointDiscoverySleep) => {
 +    for (let retries = 0; retries <= ENDPOINT_DISCOVERY_RETRY_DELAYS.length; retries += 1) {
 +        try {
 +            return await getV4Endpoints({ timeout: ENDPOINT_DISCOVERY_TIMEOUT_MS });
@@ -97,7 +87,7 @@ index d05aecc..c6d29f4 100644
 +            if (!retryable || retries >= ENDPOINT_DISCOVERY_RETRY_DELAYS.length) {
 +                throw error;
 +            }
-+            await new Promise(resolve => setTimeout(resolve, ENDPOINT_DISCOVERY_RETRY_DELAYS[retries]));
++            await sleep(ENDPOINT_DISCOVERY_RETRY_DELAYS[retries]);
 +        }
 +    }
 +    throw new Error('GeoNode API v4 endpoint discovery retry loop exceeded its limit');
