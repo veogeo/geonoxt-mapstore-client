@@ -22,6 +22,7 @@ apply_patch "$repo_root" "$overlay_root/patches/metadata-embed-frame-policy.patc
 apply_patch "$repo_root" "$overlay_root/patches/dataset-3dtiles-cog-detail-url.patch"
 apply_patch "$repo_root" "$overlay_root/patches/mapstore-api-v4-jsonapi-adapter.patch"
 apply_patch "$repo_root" "$overlay_root/patches/api-v4-catalogue-reliability.patch"
+apply_patch "$repo_root" "$overlay_root/patches/catalogue-bootstrap-recovery.patch"
 apply_patch "$repo_root" "$overlay_root/patches/api-v4-catalogue-consumer-bbox.patch"
 apply_patch "$mapstore_core" "$overlay_root/patches/mapstore-geonode-api-v4.patch"
 apply_patch "$mapstore_core" "$overlay_root/patches/mapstore-protected-geostory-guard.patch"

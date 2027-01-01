@@ -11,7 +11,7 @@ index 2e50a6883..d9f2172bc 100644
  import moment from 'moment';
  import castArray from 'lodash/castArray';
  import isObject from 'lodash/isObject';
-@@ -81,6 +81,99 @@ const ResourceCardWrapper = ({
+@@ -81,6 +81,103 @@ const ResourceCardWrapper = ({
      target,
      ...props
  }) => {
@@ -58,8 +58,12 @@ index 2e50a6883..d9f2172bc 100644
 +        event.stopPropagation();
 +        suppressClickUntil.current = Date.now() + 700;
 +        const linkTarget = link?.getAttribute('target') || '_self';
-+        const targetFeatures = linkTarget.toLowerCase() === '_blank' ? 'noopener' : undefined;
-+        window.open(href, linkTarget, targetFeatures);
++        if (linkTarget.toLowerCase() === '_self') {
++            window.location.assign(href);
++        } else {
++            const targetFeatures = linkTarget.toLowerCase() === '_blank' ? 'noopener' : undefined;
++            window.open(href, linkTarget, targetFeatures);
++        }
 +        return true;
 +    };
 +    const handleTouchActivation = (event, source) => {
@@ -138,14 +142,14 @@ diff --git a/web/client/components/catalog/resources/__tests__/ResourceCard-test
 index 4588dd54a..59fd4a0f9 100644
 --- a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
 +++ b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
-@@ -27,6 +27,90 @@ describe('ResourceCard component', () => {
+@@ -27,6 +27,97 @@ describe('ResourceCard component', () => {
          const resourceCard = document.querySelector('.ms-resource-card');
          expect(resourceCard).toBeTruthy();
      });
-+    it('should navigate once after touchend, suppress the synthetic click, and preserve the active card highlight', () => {
-+        const originalOpen = window.open;
-+        const opened = [];
-+        window.open = (url, target, features) => opened.push([url, target, features]);
++    it('should navigate once after a coordinate touch, suppress the synthetic click, and preserve the active card highlight', () => {
++        const originalAssign = window.location.assign;
++        const assigned = [];
++        window.location.assign = url => assigned.push(url);
 +        try {
 +            ReactDOM.render(
 +                <ResourceCard
@@ -158,15 +162,22 @@ index 4588dd54a..59fd4a0f9 100644
 +                document.getElementById('container')
 +            );
 +            const card = document.querySelector('.ms-resource-card');
-+            card.dispatchEvent(new Event('touchstart', { bubbles: true, cancelable: true }));
-+            card.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
++            const touchEvent = (type, clientX, clientY) => {
++                const event = new Event(type, { bubbles: true, cancelable: true });
++                Object.defineProperty(event, 'changedTouches', {
++                    value: [{ clientX, clientY }]
++                });
++                return event;
++            };
++            card.dispatchEvent(touchEvent('touchstart', 24, 36));
++            card.dispatchEvent(touchEvent('touchend', 25, 36));
 +            card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 +
-+            expect(opened).toEqual([['/datasets/42/', '_self', undefined]]);
++            expect(assigned).toEqual(['/datasets/42/']);
 +            expect(card.classList.contains('_interactive')).toBe(true);
 +            expect(card.classList.contains('_active')).toBe(true);
 +        } finally {
-+            window.open = originalOpen;
++            window.location.assign = originalAssign;
 +        }
 +    });
 +    it('should leave action buttons clickable without navigating the card', () => {
