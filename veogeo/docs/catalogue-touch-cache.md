@@ -13,13 +13,18 @@ the browser's follow-up synthetic click. Buttons and meaningful nested links
 keep their own behavior. The touch stylesheet keeps action menus visible and
 adds a pressed-card shadow without removing the card highlight.
 
-The touch handler opens the resource from non-link areas of the card. `readOnly`
-controls editing, so it must not block resource navigation. The tests dispatch
-`touchend` followed by the synthetic `click`, assert one navigation, verify
-action controls do not navigate, and check the active card class.
+The touch handler opens the resource from non-link areas of the card. Same-tab
+navigation uses `window.location.assign`; a nested link's explicit target is
+preserved. `readOnly` controls editing, so it must not block resource
+navigation. The tests dispatch coordinate-bearing `touchstart`/`touchend`
+events followed by the synthetic `click`, assert one navigation, verify action
+controls do not navigate, and check the active card class.
 
-V4 resource collection, detail, and configuration GETs retry transient
-network/5xx failures twice. The legacy catalogue `extent` parameter is
+The initial API v4 endpoint discovery, resource collection, detail, and
+configuration GETs retry transient network/5xx failures. Endpoint discovery
+uses bounded backoff and an 8-second request timeout; if startup still fails,
+the static loader is replaced with an accessible error and Retry action. The
+legacy catalogue `extent` parameter is
 normalized to the documented `filter[bbox]` parameter, including parameters
 inside MapStore's request config. After deployment, the Cloud Run Chrome
 acceptance check exercises a cold homepage, a direct resource, a raster bbox

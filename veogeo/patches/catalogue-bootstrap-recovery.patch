@@ -1,0 +1,259 @@
+diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js b/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
+index 199c1b7..1a78c17 100644
+--- a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
++++ b/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
+@@ -29,6 +29,7 @@ import {
+     getMapWithLinkedResourcesByPk,
+     getGeoAppByPk,
+     getResourceByPk,
++    getEndpoints,
+     removeLinkedResourcesByPk,
+     updateCompactPermissionsByPk,
+     updateMap,
+@@ -341,6 +342,40 @@ describe('GeoNode v4 resource API adapter', () => {
+         ]);
+     });
+ 
++    it('retries API v4 endpoint discovery after a transient cold-start response', async() => {
++        mockAxios.onGet('/api/v4/').replyOnce(503, { detail: 'starting' });
++        mockAxios.onGet('/api/v4/').reply(200, { resources: '/api/v4/resources/' });
++
++        const endpoints = await getEndpoints();
++
++        expect(endpoints.resources).toBe('/api/v4/resources/');
++        expect(mockAxios.history.get.length).toBe(2);
++        expect(mockAxios.history.get.map(({ timeout }) => timeout)).toEqual([8000, 8000]);
++    });
++
++    it('stops after bounded API v4 endpoint discovery failures so bootstrap can show recovery UI', async() => {
++        const originalSetTimeout = global.setTimeout;
++        global.setTimeout = (callback) => {
++            Promise.resolve().then(callback);
++            return 0;
++        };
++        try {
++            mockAxios.onGet('/api/v4/').reply(503, { detail: 'starting' });
++            let error;
++            try {
++                await getEndpoints();
++            } catch (requestError) {
++                error = requestError;
++            }
++
++            expect(error?.response?.status).toBe(503);
++            expect(mockAxios.history.get.length).toBe(6);
++            expect(mockAxios.history.get.every(({ timeout }) => timeout === 8000)).toBe(true);
++        } finally {
++            global.setTimeout = originalSetTimeout;
++        }
++    });
++
+     it('translates every legacy filter form used by active first-party consumers', () => {
+         expect(toV4Params({
+             'filter{pk.in}': [3, 4],
+diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/constants.js b/geonode_mapstore_client/client/js/api/geonode/v4/constants.js
+index 833115e..4123b58 100644
+--- a/geonode_mapstore_client/client/js/api/geonode/v4/constants.js
++++ b/geonode_mapstore_client/client/js/api/geonode/v4/constants.js
+@@ -96,10 +96,13 @@ export const getEndpointUrl = (id, parts = '', baseUrl) => {
+ };
+ 
+ /** Discover the API v4 root once; collection URLs are fixed, versioned routes. */
+-export const getEndpoints = () => {
++export const getEndpoints = ({ timeout } = {}) => {
+     const root = configuredRoot();
+     const apikey = getApiToken();
+-    return axios.get(parseDevHostname(root), { params: { ...(apikey && { apikey }) } })
++    return axios.get(parseDevHostname(root), {
++        params: { ...(apikey && { apikey }) },
++        ...(timeout !== undefined && { timeout })
++    })
+         .then(({ data }) => ({ ...endpoints, ...data }));
+ };
+ 
+diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/index.js b/geonode_mapstore_client/client/js/api/geonode/v4/index.js
+index d05aecc..c6d29f4 100644
+--- a/geonode_mapstore_client/client/js/api/geonode/v4/index.js
++++ b/geonode_mapstore_client/client/js/api/geonode/v4/index.js
+@@ -300,7 +300,27 @@ const getExecution = (body = {}) => {
+ 
+ const getExecutionUrl = (id, status = false) => getEndpointUrl(EXECUTION_REQUEST, `${id}${status ? '/status' : ''}`);
+ 
+-export const getEndpoints = getV4Endpoints;
++const ENDPOINT_DISCOVERY_RETRY_DELAYS = [250, 750, 1500, 3000, 6000];
++const ENDPOINT_DISCOVERY_TIMEOUT_MS = 8000;
++
++const getEndpointsWithRetry = async() => {
++    for (let retries = 0; retries <= ENDPOINT_DISCOVERY_RETRY_DELAYS.length; retries += 1) {
++        try {
++            return await getV4Endpoints({ timeout: ENDPOINT_DISCOVERY_TIMEOUT_MS });
++        } catch (error) {
++            const status = error?.response?.status;
++            const retryable = !axios.isCancel(error)
++                && (status === undefined || (status >= 500 && status < 600));
++            if (!retryable || retries >= ENDPOINT_DISCOVERY_RETRY_DELAYS.length) {
++                throw error;
++            }
++            await new Promise(resolve => setTimeout(resolve, ENDPOINT_DISCOVERY_RETRY_DELAYS[retries]));
++        }
++    }
++    throw new Error('GeoNode API v4 endpoint discovery retry loop exceeded its limit');
++};
++
++export const getEndpoints = getEndpointsWithRetry;
+ 
+ export const getResources = ({ q, pageSize = 20, page = 1, sort, f, customFilters = [], config, baseUrl, ...params }) => {
+     const query = getQueryParams({ ...(config?.params || {}), ...params, f }, customFilters);
+diff --git a/geonode_mapstore_client/client/js/apps/gn-catalogue.js b/geonode_mapstore_client/client/js/apps/gn-catalogue.js
+index 8ed2019..9dae85d 100644
+--- a/geonode_mapstore_client/client/js/apps/gn-catalogue.js
++++ b/geonode_mapstore_client/client/js/apps/gn-catalogue.js
+@@ -9,6 +9,7 @@
+ import main from '@mapstore/framework/components/app/main';
+ import Router, { withRoutes } from '@js/components/Router';
+ import MainLoader from '@js/components/MainLoader';
++import { renderBootstrapError } from '@js/components/MainLoader/BootstrapRecovery';
+ import { connect } from 'react-redux';
+ import { getConfigProp, setConfigProp } from '@mapstore/framework/utils/ConfigUtils';
+ import { loadPrintCapabilities } from '@mapstore/framework/actions/print';
+@@ -115,13 +116,13 @@ const routes = CATALOGUE_ROUTES.map(({ component, ...config }) => ({ ...config,
+ 
+ initializeApp();
+ 
+-getEndpoints()
++const startCatalogue = () => getEndpoints()
+     .then(()=> Promise.all([
+         getConfiguration(),
+         getAccountInfo()
+     ])
+         .then(([localConfig, user]) => {
+-            setupConfiguration({
++            return setupConfiguration({
+                 localConfig,
+                 user
+             })
+@@ -156,7 +157,7 @@ getEndpoints()
+ 
+                     storeEpicsNamesToExclude(appEpics);
+ 
+-                    main({
++                    return main({
+                         targetId,
+                         enableExtensions: true,
+                         appComponent: withRoutes(routes)(ConnectedRouter),
+@@ -215,4 +216,10 @@ getEndpoints()
+                 });
+ 
+         })
+-    );
++    )
++    .catch((error) => {
++        console.error('GeoNode catalogue bootstrap failed.', error?.response?.status || 'network error');
++        renderBootstrapError(startCatalogue);
++    });
++
++startCatalogue();
+diff --git a/geonode_mapstore_client/client/js/components/MainLoader/BootstrapRecovery.js b/geonode_mapstore_client/client/js/components/MainLoader/BootstrapRecovery.js
+new file mode 100644
+index 0000000..e2a81b6
+--- /dev/null
++++ b/geonode_mapstore_client/client/js/components/MainLoader/BootstrapRecovery.js
+@@ -0,0 +1,61 @@
++const getLabels = () => {
++    const language = (document.documentElement.lang || '').toLowerCase();
++    return language.startsWith('es') ? {
++        error: 'No se pudo iniciar el catálogo. Comprueba la conexión e inténtalo de nuevo.',
++        retry: 'Reintentar',
++        retrying: 'Reintentando…'
++    } : {
++        error: 'The catalogue could not start. Check your connection and try again.',
++        retry: 'Retry',
++        retrying: 'Retrying…'
++    };
++};
++
++const createContainer = () => {
++    const wrapper = document.createElement('div');
++    wrapper.className = 'gn-main-event-container';
++    const content = document.createElement('div');
++    content.className = 'gn-main-event-content';
++    wrapper.appendChild(content);
++    return { wrapper, content };
++};
++
++const getRoot = () => document.getElementById('ms-container');
++
++export const renderBootstrapLoading = () => {
++    const root = getRoot();
++    if (!root) return;
++    const { wrapper, content } = createContainer();
++    const labels = getLabels();
++    const loader = document.createElement('div');
++    loader.className = 'gn-main-loader';
++    const text = document.createElement('div');
++    text.className = 'gn-main-event-text';
++    text.setAttribute('role', 'status');
++    text.textContent = labels.retrying;
++    content.appendChild(loader);
++    content.appendChild(text);
++    root.replaceChildren(wrapper);
++};
++
++export const renderBootstrapError = (onRetry) => {
++    const root = getRoot();
++    if (!root) return;
++    const { wrapper, content } = createContainer();
++    const labels = getLabels();
++    const text = document.createElement('div');
++    text.className = 'gn-main-event-text';
++    text.setAttribute('role', 'alert');
++    text.textContent = labels.error;
++    const button = document.createElement('button');
++    button.type = 'button';
++    button.className = 'btn btn-primary';
++    button.textContent = labels.retry;
++    button.addEventListener('click', () => {
++        renderBootstrapLoading();
++        onRetry();
++    });
++    content.appendChild(text);
++    content.appendChild(button);
++    root.replaceChildren(wrapper);
++};
+diff --git a/geonode_mapstore_client/client/js/components/MainLoader/__tests__/BootstrapRecovery-test.js b/geonode_mapstore_client/client/js/components/MainLoader/__tests__/BootstrapRecovery-test.js
+new file mode 100644
+index 0000000..09b4b8c
+--- /dev/null
++++ b/geonode_mapstore_client/client/js/components/MainLoader/__tests__/BootstrapRecovery-test.js
+@@ -0,0 +1,31 @@
++import expect from 'expect';
++import { renderBootstrapError } from '../BootstrapRecovery';
++
++describe('catalogue bootstrap recovery', () => {
++    beforeEach(() => {
++        document.documentElement.lang = 'es-es';
++        document.body.innerHTML = '<div id="ms-container"><div class="gn-main-loader"></div></div>';
++    });
++
++    afterEach(() => {
++        document.documentElement.lang = '';
++        document.body.innerHTML = '';
++    });
++
++    it('replaces the silent loader with an accessible retry action after a terminal bootstrap error', () => {
++        let retryCount = 0;
++        renderBootstrapError(() => { retryCount += 1; });
++
++        const root = document.getElementById('ms-container');
++        const alert = root.querySelector('[role="alert"]');
++        const retry = root.querySelector('button');
++        expect(alert.textContent).toContain('No se pudo iniciar el catálogo');
++        expect(retry.textContent).toBe('Reintentar');
++        expect(root.querySelector('.gn-main-loader')).toBeFalsy();
++
++        retry.click();
++
++        expect(root.querySelector('[role="status"]').textContent).toBe('Reintentando…');
++        expect(retryCount).toBe(1);
++    });
++});
