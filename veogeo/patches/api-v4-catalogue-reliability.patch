@@ -1,0 +1,182 @@
+diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js b/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
+index a2da1f1b..483eb594 100644
+--- a/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
++++ b/geonode_mapstore_client/client/js/api/geonode/v4/__tests__/index-test.js
+@@ -258,6 +258,27 @@ describe('GeoNode v4 resource API adapter', () => {
+         expect(result.records[0].resource_kind).toBe('dataset');
+     });
+
++    it('maps catalogue extent to the v4 bbox filter and retries transient collection failures', async() => {
++        mockAxios.onGet('/api/v4/resources/').replyOnce(503, { detail: 'starting' });
++        mockAxios.onGet('/api/v4/resources/').reply(200, {
++            data: [{ type: 'resources', id: '59', attributes: { title: 'Raster fixture' } }],
++            links: {},
++            meta: { page: { total: 1 } }
++        });
++
++        const page = await getResources({
++            pageSize: 12,
++            extent: '-97.0312,-71.9654,97.0312,71.9654',
++            'filter[application-types]': 'dataset',
++            'filter[subtypes]': 'raster'
++        });
++
++        expect(page.resources.length).toBe(1);
++        expect(mockAxios.history.get.length).toBe(2);
++        expect(mockAxios.history.get[0].params['filter[bbox]']).toBe('-97.0312,-71.9654,97.0312,71.9654');
++        expect(mockAxios.history.get[0].params.extent).toBe(undefined);
++    });
++
+     it('translates every legacy filter form used by active first-party consumers', () => {
+         expect(toV4Params({
+             'filter{pk.in}': [3, 4],
+diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/constants.js b/geonode_mapstore_client/client/js/api/geonode/v4/constants.js
+index 14912bf8..833115e3 100644
+--- a/geonode_mapstore_client/client/js/api/geonode/v4/constants.js
++++ b/geonode_mapstore_client/client/js/api/geonode/v4/constants.js
+@@ -186,7 +186,10 @@ export const toV4Params = (input = {}, allowedFilters) => {
+         'filter{is_superuser}': 'filter[is-superuser]',
+         'filter{metadata_only}': 'filter[metadata-only]',
+         'filter{action}': 'filter[action]',
+-        'filter{action.in}': 'filter[action]'
++        'filter{action.in}': 'filter[action]',
++        extent: 'filter[bbox]',
++        'filter{extent}': 'filter[bbox]',
++        'filter{ll_bbox_polygon__intersects}': 'filter[bbox]'
+     };
+     Object.entries(input).forEach(([key, value]) => {
+         if (value === undefined || value === null) return;
+diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/index.js b/geonode_mapstore_client/client/js/api/geonode/v4/index.js
+index 995475be..c9c909ee 100644
+--- a/geonode_mapstore_client/client/js/api/geonode/v4/index.js
++++ b/geonode_mapstore_client/client/js/api/geonode/v4/index.js
+@@ -52,6 +52,27 @@ import {
+ } from './constants';
+
+ const DEFAULT_INCLUDES = 'owner,category,group,keywords,thesaurus-keywords,regions,license,restriction-code-type,spatial-representation-type,executions';
++const RESOURCE_READ_RETRY_DELAYS = [250, 1000];
++
++const getWithRetry = async(url, config) => {
++    for (let retries = 0; retries <= RESOURCE_READ_RETRY_DELAYS.length; retries += 1) {
++        try {
++            return await axios.get(url, config);
++        } catch (error) {
++            const status = error?.response?.status;
++            const retryable = !axios.isCancel(error)
++                && !config?.signal?.aborted
++                && (status === undefined || [500, 502, 503, 504].includes(status));
++            if (!retryable || retries >= RESOURCE_READ_RETRY_DELAYS.length) {
++                throw error;
++            }
++            const retryDelay = RESOURCE_READ_RETRY_DELAYS[retries];
++            await new Promise(resolve => setTimeout(resolve, retryDelay));
++        }
++    }
++    throw new Error('Resource collection GET retry loop exceeded its limit');
++};
++
+ const idValue = (id) => (/^\d+$/.test(String(id)) && Number.isSafeInteger(Number(id)) ? Number(id) : id);
+ const kebabToSnake = (value) => value.replace(/-([a-z])/g, (_match, letter) => `_${letter}`);
+ const normalizeAttributes = (attributes = {}) => Object.entries(
+@@ -281,25 +302,25 @@ export const getResources = ({ q, pageSize = 20, page = 1, sort, f, customFilter
+         include: query.include || DEFAULT_INCLUDES,
+         'filter[metadata-only]': false
+     }, V4_COLLECTION_FILTERS[RESOURCES]);
+-    return axios.get(getEndpointUrl(RESOURCES, '', baseUrl), { params: requestParams, ...config, ...paramsSerializer() })
++    return getWithRetry(getEndpointUrl(RESOURCES, '', baseUrl), { params: requestParams, ...config, ...paramsSerializer() })
+         .then(({ data }) => pageResult(data));
+ };
+
+-export const getMaps = ({ q, pageSize = 20, page = 1, sort, baseUrl, ...params }) => axios.get(getEndpointUrl(MAPS, '', baseUrl), {
++export const getMaps = ({ q, pageSize = 20, page = 1, sort, baseUrl, ...params }) => getWithRetry(getEndpointUrl(MAPS, '', baseUrl), {
+     params: toV4Params({ ...params, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: params.include || DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[MAPS]),
+     ...paramsSerializer()
+ }).then(({ data }) => pageResult(data, 'resources'));
+
+ export const getDocuments = ({ q, pageSize = 10, page = 1, sort, f, customFilters = [], config, baseUrl, ...params }) => {
+     const query = getQueryParams({ ...params, f }, customFilters);
+-    return axios.get(getEndpointUrl(DOCUMENTS, '', baseUrl), {
++    return getWithRetry(getEndpointUrl(DOCUMENTS, '', baseUrl), {
+         params: toV4Params({ ...query, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: query.include || DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[DOCUMENTS]),
+         ...config,
+         ...paramsSerializer()
+     }).then(({ data }) => pageResult(data, 'resources'));
+ };
+
+-export const getDocumentsByDocType = (docType = 'image', { q, pageSize = 20, page = 1, sort, ...params } = {}) => axios.get(getEndpointUrl(DOCUMENTS), {
++export const getDocumentsByDocType = (docType = 'image', { q, pageSize = 20, page = 1, sort, ...params } = {}) => getWithRetry(getEndpointUrl(DOCUMENTS), {
+     params: toV4Params({ ...params, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), 'filter[subtype]': docType, page, page_size: pageSize, include: params.include || DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[DOCUMENTS]),
+     ...paramsSerializer()
+ }).then(({ data }) => pageResult(data, 'resources'));
+@@ -310,7 +331,7 @@ export const getDocumentByPk = (pk, baseUrl) => getResourceDetail(DOCUMENTS, pk,
+ export const getMapByPk = (pk, baseUrl) => getResourceDetail(MAPS, pk, 'map', {}, baseUrl);
+ export const getGeoAppByPk = (pk, params, baseUrl) => getResourceDetail(GEOAPPS, pk, 'geoapp', params, baseUrl);
+
+-export const getResourceByUuid = (uuid) => axios.get(getEndpointUrl(RESOURCES), {
++export const getResourceByUuid = (uuid) => getWithRetry(getEndpointUrl(RESOURCES), {
+     params: { 'filter[uuid]': uuid, 'page[size]': 1, include: DEFAULT_INCLUDES },
+     ...paramsSerializer()
+ }).then(({ data }) => withConfiguration(normalizeResource(data?.data?.[0], data), 'resource'));
+@@ -358,7 +379,7 @@ export const getDatasetsByPk = (pk) => getResourcesByPks(DATASETS, pk, 'dataset'
+
+ export const getMapsByPk = (pk) => getResourcesByPks(MAPS, pk, 'map');
+
+-export const getDatasetByName = (name) => axios.get(getEndpointUrl(DATASETS), {
++export const getDatasetByName = (name) => getWithRetry(getEndpointUrl(DATASETS), {
+     params: { 'filter[alternate]': name, 'page[size]': 1, include: DEFAULT_INCLUDES },
+     ...paramsSerializer()
+ }).then(({ data }) => normalizeResource(data?.data?.[0], data));
+@@ -370,7 +391,7 @@ export const getDatasetsByName = (names) => {
+     if (!identifiers.length) return Promise.resolve([]);
+     const chunks = [];
+     for (let index = 0; index < identifiers.length; index += 100) chunks.push(identifiers.slice(index, index + 100));
+-    return Promise.all(chunks.map((chunk) => axios.get(getEndpointUrl(DATASETS), {
++    return Promise.all(chunks.map((chunk) => getWithRetry(getEndpointUrl(DATASETS), {
+         params: { 'filter[alternates]': chunk.join(','), 'page[size]': chunk.length, include: DEFAULT_INCLUDES },
+         ...paramsSerializer()
+     }).then(({ data }) => normalizeCollection(data))))
+@@ -382,7 +403,7 @@ export const getGeoApps = ({ q, pageSize = 20, page = 1, sort, ...params } = {})
+     // The legacy MapStore catalog requested configuration as include[]=data.
+     // API v4 serves configuration from the resource configuration endpoint.
+     delete query['include[]'];
+-    return axios.get(getEndpointUrl(GEOAPPS), {
++    return getWithRetry(getEndpointUrl(GEOAPPS), {
+         params: toV4Params({ ...query, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[GEOAPPS]),
+         ...paramsSerializer()
+     }).then(({ data }) => {
+@@ -392,7 +413,7 @@ export const getGeoApps = ({ q, pageSize = 20, page = 1, sort, ...params } = {})
+     });
+ };
+
+-export const getUsers = ({ q, page = 1, pageSize = 20, config, ...params } = {}) => axios.get(getEndpointUrl(USERS), {
++export const getUsers = ({ q, page = 1, pageSize = 20, config, ...params } = {}) => getWithRetry(getEndpointUrl(USERS), {
+     ...config,
+     params: toV4Params({ ...params, ...(q && { search: q }), page, page_size: pageSize }, V4_COLLECTION_FILTERS[USERS]),
+     ...paramsSerializer()
+@@ -404,7 +425,7 @@ export const getUsers = ({ q, page = 1, pageSize = 20, config, ...params } = {})
+     })
+ }));
+
+-export const getGroups = ({ q, page = 1, pageSize = 20, config, ...params } = {}) => axios.get(getEndpointUrl(GROUPS), {
++export const getGroups = ({ q, page = 1, pageSize = 20, config, ...params } = {}) => getWithRetry(getEndpointUrl(GROUPS), {
+     ...config,
+     params: toV4Params({ ...params, ...(q && { search: q }), page, page_size: pageSize }, V4_COLLECTION_FILTERS[GROUPS]),
+     ...paramsSerializer()
+@@ -469,7 +490,7 @@ export const getConfiguration = (configUrl = getGeoNodeLocalConfig('geoNodeSetti
+
+ export const getResourceTypes = () => {
+     if (availableResourceTypes) return Promise.resolve(availableResourceTypes);
+-    return axios.get(getEndpointUrl(RESOURCE_TYPES)).then(({ data }) => {
++    return getWithRetry(getEndpointUrl(RESOURCE_TYPES)).then(({ data }) => {
+         const types = (data?.data || []).map((item) => ({
+             ...normalizeJsonApiResource(item, data),
+             name: item.id,
+@@ -493,7 +514,7 @@ export const getResourcesTotalCount = () => getResourceTypes().then((resourceTyp
+     return resourceTypes.reduce((result, { name, count }) => ({ ...result, [keysMap[name]]: count || 0 }), {});
+ });
+
+-export const getFeaturedResources = (page = 1, pageSize = 4) => axios.get(getEndpointUrl(RESOURCES), {
++export const getFeaturedResources = (page = 1, pageSize = 4) => getWithRetry(getEndpointUrl(RESOURCES), {
+     params: { 'page[number]': page, 'page[size]': pageSize, 'filter[featured]': true, include: DEFAULT_INCLUDES },
+     ...paramsSerializer()
+ }).then(({ data }) => ({ ...data, resources: normalizeCollection(data) }));
