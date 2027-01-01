@@ -1,8 +1,8 @@
 diff --git a/web/client/themes/default/less/resources-catalog/_resource-card.less b/web/client/themes/default/less/resources-catalog/_resource-card.less
-index ed64834c8..536fa7ecd 100644
 --- a/web/client/themes/default/less/resources-catalog/_resource-card.less
 +++ b/web/client/themes/default/less/resources-catalog/_resource-card.less
-@@ -1,3 +1,17 @@
+@@ -2,2 +2,16 @@
+ // **************
 +// Touch devices have no persistent hover. Keep actions and pressed-card
 +// feedback visible without changing the active-card outline.
 +@media (hover: none), (pointer: coarse) {
@@ -17,13 +17,17 @@ index ed64834c8..536fa7ecd 100644
 +        }
 +    }
 +}
- 
- // **************
  // Theme
-@@ -175,4 +189,4 @@
-         width: 2px;
-         cursor: ew-resize;
-     }
--}
-\ No newline at end of file
+diff --git a/web/client/themes/default/less/resources-catalog/_resources-container.less b/web/client/themes/default/less/resources-catalog/_resources-container.less
+--- a/web/client/themes/default/less/resources-catalog/_resources-container.less
++++ b/web/client/themes/default/less/resources-catalog/_resources-container.less
+@@ -32,0 +33,9 @@
++// A refresh keeps existing cards on screen. Let touch events reach those cards
++// while the collection loading mask is visible over stale results.
++@media (hover: none), (pointer: coarse) {
++    .ms-resources-container-grid > ._overlay,
++    .ms-resources-container-list > ._overlay,
++    .ms-resources-container-table > ._overlay {
++        pointer-events: none;
++    }
 +}
