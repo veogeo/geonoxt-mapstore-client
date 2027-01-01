@@ -23,7 +23,7 @@ index 199c1b7..1a78c17 100644
 +
 +        expect(endpoints.resources).toBe('/api/v4/resources/');
 +        expect(mockAxios.history.get.length).toBe(2);
-+        expect(mockAxios.history.get.map(({ timeout }) => timeout)).toEqual([8000, 8000]);
++        expect(mockAxios.history.get.map(({ timeout }) => timeout)).toEqual([5000, 5000]);
 +    });
 +
 +    it('stops after bounded API v4 endpoint discovery failures so bootstrap can show recovery UI', async() => {
@@ -37,7 +37,7 @@ index 199c1b7..1a78c17 100644
 +
 +        expect(error).toBeTruthy();
 +        expect(mockAxios.history.get.length).toBe(6);
-+        expect(mockAxios.history.get.every(({ timeout }) => timeout === 8000)).toBe(true);
++        expect(mockAxios.history.get.every(({ timeout }) => timeout === 5000)).toBe(true);
 +    });
 +
      it('translates every legacy filter form used by active first-party consumers', () => {
@@ -72,8 +72,8 @@ index d05aecc..c6d29f4 100644
  const getExecutionUrl = (id, status = false) => getEndpointUrl(EXECUTION_REQUEST, `${id}${status ? '/status' : ''}`);
  
 -export const getEndpoints = getV4Endpoints;
-+const ENDPOINT_DISCOVERY_RETRY_DELAYS = [250, 750, 1500, 3000, 6000];
-+const ENDPOINT_DISCOVERY_TIMEOUT_MS = 8000;
++const ENDPOINT_DISCOVERY_RETRY_DELAYS = [250, 750, 1500, 3000];
++const ENDPOINT_DISCOVERY_TIMEOUT_MS = 5000;
 +const defaultEndpointDiscoverySleep = delay => new Promise(resolve => setTimeout(resolve, delay));
 +
 +export const getEndpointsWithRetry = async(sleep = defaultEndpointDiscoverySleep) => {

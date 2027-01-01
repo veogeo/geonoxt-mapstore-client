@@ -22,8 +22,10 @@ controls do not navigate, and check the active card class.
 
 The initial API v4 endpoint discovery, resource collection, detail, and
 configuration GETs retry transient network/5xx failures. Endpoint discovery
-uses bounded backoff and an 8-second request timeout; if startup still fails,
-the static loader is replaced with an accessible error and Retry action. The
+allows five attempts with a 5-second request timeout and 250/750/1500/3000 ms
+backoff, capping the worst-case startup wait near 30.5 seconds. If startup
+still fails, the static loader is replaced with an accessible error and Retry
+action. The
 legacy catalogue `extent` parameter is
 normalized to the documented `filter[bbox]` parameter, including parameters
 inside MapStore's request config. After deployment, the Cloud Run Chrome
