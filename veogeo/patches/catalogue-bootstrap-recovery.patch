@@ -10,7 +10,7 @@ index 199c1b7..1a78c17 100644
      removeLinkedResourcesByPk,
      updateCompactPermissionsByPk,
      updateMap,
-@@ -341,6 +342,40 @@ describe('GeoNode v4 resource API adapter', () => {
+@@ -341,6 +342,43 @@ describe('GeoNode v4 resource API adapter', () => {
          ]);
      });
  
@@ -27,9 +27,12 @@ index 199c1b7..1a78c17 100644
 +
 +    it('stops after bounded API v4 endpoint discovery failures so bootstrap can show recovery UI', async() => {
 +        const originalSetTimeout = global.setTimeout;
-+        global.setTimeout = (callback) => {
-+            Promise.resolve().then(callback);
-+            return 0;
++        global.setTimeout = (callback, delay, ...args) => {
++            if ([250, 750, 1500, 3000, 6000].includes(delay)) {
++                Promise.resolve().then(callback);
++                return 0;
++            }
++            return originalSetTimeout(callback, delay, ...args);
 +        };
 +        try {
 +            mockAxios.onGet('/api/v4/').reply(503, { detail: 'starting' });
