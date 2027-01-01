@@ -99,7 +99,7 @@ index a2da1f1b..b9defb2a 100644
 +
 +        await getResources({ pageSize: 12 });
 +
-+        expect(mockAxios.history.get).toHaveLength(2);
++        expect(mockAxios.history.get.length).toBe(2);
 +        expect(mockAxios.history.get.map(({ timeout }) => timeout)).toEqual([20000, 20000]);
 +    });
 +

@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..0000000
 --- /dev/null
 +++ b/geonode_mapstore_client/client/js/observables/persistence/__tests__/catalogue-bbox-test.js
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,63 @@
 +/*
 + * Copyright 2026, GeoSolutions Sas.
 + * All rights reserved.
@@ -21,11 +21,13 @@ index 0000000..0000000
 +
 +describe('GeoNode catalogue persistence adapter', () => {
 +    beforeEach(() => {
++        global.__DEVTOOLS__ = false;
 +        mockAxios = new MockAdapter(axios);
 +    });
 +
 +    afterEach(() => {
 +        mockAxios.restore();
++        delete global.__DEVTOOLS__;
 +    });
 +
 +    it('serializes the browser raster catalogue query with filter[bbox]', async() => {
