@@ -13,7 +13,9 @@ media query misses touch. The browser's follow-up compatibility click is
 canceled after selection. Buttons and meaningful nested links keep their own
 behavior.
 The touch stylesheet keeps action menus visible and adds a pressed-card shadow
-without removing the card highlight.
+without removing the card highlight. When a resource refresh keeps old cards
+visible under a loading mask, touch devices can pass the tap through that mask
+to the visible card. Empty result grids still have no card to activate.
 
 The touch handler opens the resource from the card body or its primary full-card
 link. Same-tab navigation uses the `_self` browsing context; the primary link's
