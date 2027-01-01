@@ -1,6 +1,8 @@
+diff --git a/web/client/components/catalog/resources/ResourceCard.jsx b/web/client/components/catalog/resources/ResourceCard.jsx
+index 2e50a6883..0e0da8bbe 100644
 --- a/web/client/components/catalog/resources/ResourceCard.jsx
 +++ b/web/client/components/catalog/resources/ResourceCard.jsx
-@@ -81,6 +81,23 @@
+@@ -81,6 +81,25 @@ const ResourceCardWrapper = ({
      target,
      ...props
  }) => {
@@ -10,10 +12,12 @@
 +        ? `/catalogue/#/${touchType}/${resource.pk}` : undefined;
 +    const touchUrl = viewerUrl || resource?.detail_url || catalogueUrl;
 +    const openTouchResource = event => {
-+        if (!touch || readOnly || !touchUrl || event.target.closest('button,input,select,textarea,[role="button"]')) {
++        const targetElement = typeof Element !== 'undefined' && event.target instanceof Element
++            ? event.target : event.target?.parentElement;
++        if (!touch || !touchUrl || targetElement?.closest('button,input,select,textarea,[role="button"]')) {
 +            return;
 +        }
-+        const link = event.target.closest('a[href]');
++        const link = targetElement?.closest('a[href]');
 +        if (link && link.getAttribute('href') !== '#') {
 +            return;
 +        }
@@ -24,14 +28,7 @@
      const showViewerLink = !!(!readOnly && viewerUrl);
      const status = getResourceStatus(resource);
  
-@@ -98,17 +115,19 @@
-             column
-             classNames={[
-                 '_relative',
--                '_interactive',
-+                ...(!touch ? ['_interactive'] : []),
-                 ...(active ? ['_active'] : []),
-                 ...cardClassNames
+@@ -104,11 +123,13 @@ const ResourceCardWrapper = ({
              ]}
              {...tooltipProps}
              {...props}
@@ -45,3 +42,39 @@
                      {...target && {target}}
                  />
              ) : null}
+diff --git a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
+index 4588dd54a..91e8dda18 100644
+--- a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
++++ b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
+@@ -27,6 +27,31 @@ describe('ResourceCard component', () => {
+         const resourceCard = document.querySelector('.ms-resource-card');
+         expect(resourceCard).toBeTruthy();
+     });
++    it('should open a read-only resource on the first touch click and keep its interactive styling', () => {
++        const originalMatchMedia = window.matchMedia;
++        const originalAssign = window.location.assign;
++        const assigned = [];
++        window.matchMedia = () => ({ matches: true });
++        window.location.assign = url => assigned.push(url);
++        try {
++            ReactDOM.render(
++                <ResourceCard
++                    layoutCardsStyle="grid"
++                    readOnly
++                    hideThumbnail
++                    data={{ resource_type: 'dataset', pk: 42, detail_url: '/datasets/42/' }}
++                />,
++                document.getElementById('container')
++            );
++            const card = document.querySelector('.ms-resource-card');
++            expect(card.classList.contains('_interactive')).toBe(true);
++            card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
++            expect(assigned).toEqual(['/datasets/42/']);
++        } finally {
++            window.matchMedia = originalMatchMedia;
++            window.location.assign = originalAssign;
++        }
++    });
+     it('should render with list layout style', () => {
+         ReactDOM.render(<ResourceCard layoutCardsStyle="list" />, document.getElementById('container'));
+         const resourceCard = document.querySelector('.ms-resource-card-type-list');
