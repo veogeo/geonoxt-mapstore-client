@@ -9,9 +9,9 @@ catalogue-touch-style.patch to the isolated MapStore2 build context.
 The tag fingerprints deployed entry files once per process. The resource card
 keeps its interactive and active classes, opens a read-only resource on the
 first `pointerup` or `touchend`, including hybrid-pointer browsers where the
-media query misses touch. The browser's follow-up default navigation is
-canceled while its bubble is preserved for card selection. Buttons and
-meaningful nested links keep their own behavior.
+media query misses touch. The browser's follow-up compatibility click is
+canceled after selection. Buttons and meaningful nested links keep their own
+behavior.
 The touch stylesheet keeps action menus visible and adds a pressed-card shadow
 without removing the card highlight.
 
@@ -31,9 +31,10 @@ retain their normal behavior.
 The unit tests exercise stateful selection on touchend, one navigation, click
 deduplication, nested action buttons and links, and the native `pointerType`
 fallback. A local Chrome Headless touch smoke uses Playwright/CDP against a
-bundle containing the patched `ResourceCard`: one real touch opens and selects
-once, then inner button and link touches run once without selecting the card.
-Verify the same interaction on the deployed client after release.
+bundle containing the patched `ResourceCard`: one real touch issues exactly one
+`window.open(..., '_self')` call and selects once, then inner button and link
+touches run once without selecting the card. The Cloud Run Chrome acceptance
+check verifies actual same-tab navigation after release.
 
 The initial API v4 endpoint discovery, resource collection, detail, and
 configuration GETs retry transient network/5xx failures. Endpoint discovery
