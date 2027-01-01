@@ -36,7 +36,7 @@ index 199c1b7..1a78c17 100644
 +        }
 +
 +        expect(error).toBeTruthy();
-+        expect(mockAxios.history.get.length).toBe(6);
++        expect(mockAxios.history.get.length).toBe(5);
 +        expect(mockAxios.history.get.every(({ timeout }) => timeout === 5000)).toBe(true);
 +    });
 +
