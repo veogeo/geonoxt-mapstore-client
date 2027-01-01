@@ -1,8 +1,16 @@
 diff --git a/web/client/components/catalog/resources/ResourceCard.jsx b/web/client/components/catalog/resources/ResourceCard.jsx
-index 2e50a6883..0e0da8bbe 100644
 --- a/web/client/components/catalog/resources/ResourceCard.jsx
 +++ b/web/client/components/catalog/resources/ResourceCard.jsx
-@@ -81,6 +81,25 @@ const ResourceCardWrapper = ({
+@@ -6,7 +6,7 @@
+  * LICENSE file in the root directory of this source tree.
+  */
+ 
+-import React, { forwardRef, useState } from 'react';
++import React, { forwardRef, useRef, useState } from 'react';
+ import moment from 'moment';
+ import castArray from 'lodash/castArray';
+ import isObject from 'lodash/isObject';
+@@ -81,6 +81,42 @@
      target,
      ...props
  }) => {
@@ -11,10 +19,20 @@ index 2e50a6883..0e0da8bbe 100644
 +    const catalogueUrl = resource?.pk && ['dataset', 'document', 'map', 'geostory', 'dashboard'].includes(touchType)
 +        ? `/catalogue/#/${touchType}/${resource.pk}` : undefined;
 +    const touchUrl = viewerUrl || resource?.detail_url || catalogueUrl;
++    const suppressTouchClick = useRef(false);
++    const suppressTouchClickTimeout = useRef(null);
 +    const openTouchResource = event => {
++        if (event.type === 'click' && suppressTouchClick.current) {
++            suppressTouchClick.current = false;
++            window.clearTimeout(suppressTouchClickTimeout.current);
++            event.preventDefault();
++            event.stopPropagation();
++            return;
++        }
++        const touchEvent = event.type === 'touchend' || event.nativeEvent?.pointerType === 'touch' || touch;
 +        const targetElement = typeof Element !== 'undefined' && event.target instanceof Element
 +            ? event.target : event.target?.parentElement;
-+        if (!touch || !touchUrl || targetElement?.closest('button,input,select,textarea,[role="button"]')) {
++        if (!touchEvent || !touchUrl || targetElement?.closest('button,input,select,textarea,[role="button"]')) {
 +            return;
 +        }
 +        const link = targetElement?.closest('a[href]');
@@ -23,42 +41,46 @@ index 2e50a6883..0e0da8bbe 100644
 +        }
 +        event.preventDefault();
 +        event.stopPropagation();
++        if (event.type === 'touchend' || event.nativeEvent?.pointerType === 'touch') {
++            suppressTouchClick.current = true;
++            window.clearTimeout(suppressTouchClickTimeout.current);
++            suppressTouchClickTimeout.current = window.setTimeout(() => {
++                suppressTouchClick.current = false;
++            }, 800);
++        }
 +        window.location.assign(touchUrl);
 +    };
      const showViewerLink = !!(!readOnly && viewerUrl);
      const status = getResourceStatus(resource);
  
-@@ -104,11 +123,13 @@ const ResourceCardWrapper = ({
+@@ -104,6 +140,8 @@
              ]}
              {...tooltipProps}
              {...props}
++            onTouchEndCapture={openTouchResource}
 +            onClickCapture={openTouchResource}
          >
              {showViewerLink ? (
                  <a
-                     className="_absolute _fill"
-                     href={viewerUrl}
-+                    onClick={event => { if (touch) { event.stopPropagation(); } }}
-                     {...target && {target}}
-                 />
-             ) : null}
+
 diff --git a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
-index 4588dd54a..91e8dda18 100644
 --- a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
 +++ b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
-@@ -27,6 +27,31 @@ describe('ResourceCard component', () => {
+@@ -26,6 +26,40 @@
+         ReactDOM.render(<ResourceCard />, document.getElementById('container'));
          const resourceCard = document.querySelector('.ms-resource-card');
          expect(resourceCard).toBeTruthy();
-     });
-+    it('should open a read-only resource on the first touch click and keep its interactive styling', () => {
++    });
++    it('should handle the first touch click and keep its interactive styling while ignoring its synthetic click', () => {
 +        const originalMatchMedia = window.matchMedia;
 +        const originalAssign = window.location.assign;
 +        const assigned = [];
-+        window.matchMedia = () => ({ matches: true });
++        window.matchMedia = () => ({ matches: false });
 +        window.location.assign = url => assigned.push(url);
 +        try {
 +            ReactDOM.render(
 +                <ResourceCard
++                    active
 +                    layoutCardsStyle="grid"
 +                    readOnly
 +                    hideThumbnail
@@ -68,13 +90,20 @@ index 4588dd54a..91e8dda18 100644
 +            );
 +            const card = document.querySelector('.ms-resource-card');
 +            expect(card.classList.contains('_interactive')).toBe(true);
++            expect(card.classList.contains('_active')).toBe(true);
++            card.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
 +            card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
++            expect(assigned).toEqual(['/datasets/42/']);
++
++            const action = document.createElement('button');
++            card.appendChild(action);
++            action.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
++            action.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 +            expect(assigned).toEqual(['/datasets/42/']);
 +        } finally {
 +            window.matchMedia = originalMatchMedia;
 +            window.location.assign = originalAssign;
 +        }
-+    });
+     });
      it('should render with list layout style', () => {
          ReactDOM.render(<ResourceCard layoutCardsStyle="list" />, document.getElementById('container'));
-         const resourceCard = document.querySelector('.ms-resource-card-type-list');
