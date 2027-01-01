@@ -1,5 +1,5 @@
 diff --git a/web/client/components/catalog/resources/ResourceCard.jsx b/web/client/components/catalog/resources/ResourceCard.jsx
-index 2e50a6883..d9f2172bc 100644
+index 2e50a68..156ec99 100644
 --- a/web/client/components/catalog/resources/ResourceCard.jsx
 +++ b/web/client/components/catalog/resources/ResourceCard.jsx
 @@ -6,7 +6,7 @@
@@ -11,7 +11,7 @@ index 2e50a6883..d9f2172bc 100644
  import moment from 'moment';
  import castArray from 'lodash/castArray';
  import isObject from 'lodash/isObject';
-@@ -81,6 +81,103 @@ const ResourceCardWrapper = ({
+@@ -81,6 +81,111 @@ const ResourceCardWrapper = ({
      target,
      ...props
  }) => {
@@ -42,7 +42,12 @@ index 2e50a6883..d9f2172bc 100644
 +        : event.target?.parentElement;
 +    const navigateTouchTarget = event => {
 +        const targetElement = getTargetElement(event);
-+        if (!targetElement || targetElement.closest('button,input,select,textarea,[role="button"],[role="menuitem"]')) {
++        const cardElement = event.currentTarget;
++        const controlElement = targetElement?.closest('button,input,select,textarea,[role="button"],[role="menuitem"]');
++        const isNestedControl = controlElement
++            && controlElement !== cardElement
++            && cardElement?.contains(controlElement);
++        if (!targetElement || isNestedControl) {
 +            return false;
 +        }
 +        const link = targetElement.closest('a[href]');
@@ -55,7 +60,9 @@ index 2e50a6883..d9f2172bc 100644
 +            return false;
 +        }
 +        event.preventDefault();
-+        event.stopPropagation();
++        if (event.type !== 'click') {
++            event.stopPropagation();
++        }
 +        suppressClickUntil.current = Date.now() + 700;
 +        const linkTarget = link?.getAttribute('target') || '_self';
 +        if (linkTarget.toLowerCase() === '_self') {
@@ -99,15 +106,16 @@ index 2e50a6883..d9f2172bc 100644
 +    const handleClickCapture = event => {
 +        if (Date.now() <= suppressClickUntil.current) {
 +            event.preventDefault();
-+            event.stopPropagation();
 +            return;
 +        }
 +        // Fallback for touch browsers without Pointer Events where a click is
 +        // delivered but no touchend was observed. Mouse and keyboard clicks
 +        // retain their native behavior.
-+        const touch = typeof window !== 'undefined'
-+            && typeof window.matchMedia === 'function'
-+            && window.matchMedia('(hover: none), (pointer: coarse)').matches;
++        const touch = event.pointerType === 'touch'
++            || event.pointerType === 'pen'
++            || (typeof window !== 'undefined'
++                && typeof window.matchMedia === 'function'
++                && window.matchMedia('(hover: none), (pointer: coarse)').matches);
 +        if (touch && event.detail !== 0) {
 +            navigateTouchTarget(event);
 +        }
@@ -115,7 +123,7 @@ index 2e50a6883..d9f2172bc 100644
      const showViewerLink = !!(!readOnly && viewerUrl);
      const status = getResourceStatus(resource);
  
-@@ -104,11 +197,22 @@ const ResourceCardWrapper = ({
+@@ -104,11 +209,21 @@ const ResourceCardWrapper = ({
              ]}
              {...tooltipProps}
              {...props}
@@ -132,23 +140,24 @@ index 2e50a6883..d9f2172bc 100644
 +                    onClick={event => {
 +                        if (Date.now() <= suppressClickUntil.current) {
 +                            event.preventDefault();
-+                            event.stopPropagation();
 +                        }
 +                    }}
                      {...target && {target}}
                  />
              ) : null}
 diff --git a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
-index 4588dd54a..59fd4a0f9 100644
+index 4588dd5..80d5c03 100644
 --- a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
 +++ b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
-@@ -27,6 +27,97 @@ describe('ResourceCard component', () => {
+@@ -27,6 +27,131 @@ describe('ResourceCard component', () => {
          const resourceCard = document.querySelector('.ms-resource-card');
          expect(resourceCard).toBeTruthy();
      });
 +    it('should navigate once after a coordinate touch, suppress the synthetic click, and preserve the active card highlight', () => {
 +        const originalAssign = window.location.assign;
 +        const assigned = [];
++        let clickCount = 0;
++        const onClick = () => { clickCount += 1; };
 +        window.location.assign = url => assigned.push(url);
 +        try {
 +            ReactDOM.render(
@@ -157,11 +166,14 @@ index 4588dd54a..59fd4a0f9 100644
 +                    layoutCardsStyle="grid"
 +                    readOnly
 +                    hideThumbnail
++                    onClick={onClick}
 +                    data={{ resource_type: 'dataset', pk: 42, detail_url: '/datasets/42/' }}
 +                />,
 +                document.getElementById('container')
 +            );
 +            const card = document.querySelector('.ms-resource-card');
++            // A role on the card wrapper must not be treated as an inner action.
++            card.setAttribute('role', 'button');
 +            const touchEvent = (type, clientX, clientY) => {
 +                const event = new Event(type, { bubbles: true, cancelable: true });
 +                Object.defineProperty(event, 'changedTouches', {
@@ -174,6 +186,7 @@ index 4588dd54a..59fd4a0f9 100644
 +            card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 +
 +            expect(assigned).toEqual(['/datasets/42/']);
++            expect(clickCount).toEqual(1);
 +            expect(card.classList.contains('_interactive')).toBe(true);
 +            expect(card.classList.contains('_active')).toBe(true);
 +        } finally {
@@ -207,6 +220,34 @@ index 4588dd54a..59fd4a0f9 100644
 +            expect(buttonClicks).toBe(1);
 +        } finally {
 +            window.open = originalOpen;
++        }
++    });
++    it('should navigate on a touch pointer click when touchend is unavailable', () => {
++        const originalAssign = window.location.assign;
++        const assigned = [];
++        let clickCount = 0;
++        const onClick = () => { clickCount += 1; };
++        window.location.assign = url => assigned.push(url);
++        try {
++            ReactDOM.render(
++                <ResourceCard
++                    layoutCardsStyle="grid"
++                    readOnly
++                    hideThumbnail
++                    onClick={onClick}
++                    data={{ resource_type: 'dataset', pk: 42, detail_url: '/datasets/42/' }}
++                />,
++                document.getElementById('container')
++            );
++            const card = document.querySelector('.ms-resource-card');
++            const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
++            Object.defineProperty(click, 'pointerType', { value: 'touch' });
++            card.dispatchEvent(click);
++
++            expect(assigned).toEqual(['/datasets/42/']);
++            expect(clickCount).toEqual(1);
++        } finally {
++            window.location.assign = originalAssign;
 +        }
 +    });
 +    it('should preserve a real action link target on the first touch', () => {
