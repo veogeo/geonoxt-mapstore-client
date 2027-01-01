@@ -15,14 +15,25 @@ meaningful nested links keep their own behavior.
 The touch stylesheet keeps action menus visible and adds a pressed-card shadow
 without removing the card highlight.
 
-The touch handler opens the resource from non-link areas of the card. Same-tab
-navigation uses `window.location.assign`; a nested link's explicit target is
-preserved. `readOnly` controls editing, so it must not block resource
-navigation. A card wrapper's own `role="button"` is not treated as a nested
-action; real buttons and menu items inside the card keep their own behavior.
-The tests dispatch coordinate-bearing `touchstart`/`touchend` events followed
-by the synthetic `click`, assert one navigation and one selection, verify
-action controls do not navigate, and check the active card class.
+The touch handler opens the resource from the card body or its primary full-card
+link. Same-tab navigation uses the `_self` browsing context; the primary link's
+explicit target is preserved. Touch activation dispatches one
+compatibility-style click through React before navigation, so the original
+`onClick` callback still receives a click event. The active highlight does not
+depend on the browser emitting its own click. A later compatibility click is
+canceled and does not call selection twice. `readOnly` controls editing, so it
+must not block resource navigation. The card wrapper's own `role="button"` is
+not treated as an inner action. Buttons, menu items, and nested links retain
+their own click behavior and do not select the card. Pointer type is read from
+React's native event with a synthetic-event fallback; mouse and keyboard clicks
+retain their normal behavior.
+
+The unit tests exercise stateful selection on touchend, one navigation, click
+deduplication, nested action buttons and links, and the native `pointerType`
+fallback. A local Chrome Headless touch smoke uses Playwright/CDP against a
+bundle containing the patched `ResourceCard`: one real touch opens and selects
+once, then inner button and link touches run once without selecting the card.
+Verify the same interaction on the deployed client after release.
 
 The initial API v4 endpoint discovery, resource collection, detail, and
 configuration GETs retry transient network/5xx failures. Endpoint discovery
