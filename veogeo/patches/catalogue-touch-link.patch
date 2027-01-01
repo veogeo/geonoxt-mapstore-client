@@ -1,4 +1,5 @@
 diff --git a/web/client/components/catalog/resources/ResourceCard.jsx b/web/client/components/catalog/resources/ResourceCard.jsx
+index 2e50a6883..d9f2172bc 100644
 --- a/web/client/components/catalog/resources/ResourceCard.jsx
 +++ b/web/client/components/catalog/resources/ResourceCard.jsx
 @@ -6,7 +6,7 @@
@@ -10,73 +11,141 @@ diff --git a/web/client/components/catalog/resources/ResourceCard.jsx b/web/clie
  import moment from 'moment';
  import castArray from 'lodash/castArray';
  import isObject from 'lodash/isObject';
-@@ -81,6 +81,42 @@
+@@ -81,6 +81,99 @@ const ResourceCardWrapper = ({
      target,
      ...props
  }) => {
-+    const touch = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none), (pointer: coarse)').matches;
++    const touchStart = useRef(null);
++    const lastTouchInput = useRef({ source: null, time: 0 });
++    const suppressClickUntil = useRef(0);
 +    const touchType = resource?.resource_type;
 +    const catalogueUrl = resource?.pk && ['dataset', 'document', 'map', 'geostory', 'dashboard'].includes(touchType)
 +        ? `/catalogue/#/${touchType}/${resource.pk}` : undefined;
 +    const touchUrl = viewerUrl || resource?.detail_url || catalogueUrl;
-+    const suppressTouchClick = useRef(false);
-+    const suppressTouchClickTimeout = useRef(null);
-+    const openTouchResource = event => {
-+        if (event.type === 'click' && suppressTouchClick.current) {
-+            suppressTouchClick.current = false;
-+            window.clearTimeout(suppressTouchClickTimeout.current);
++    const getTouchPoint = event => event.changedTouches?.[0] || event.touches?.[0] || event;
++    const handleTouchStart = event => {
++        const point = getTouchPoint(event);
++        touchStart.current = Number.isFinite(point?.clientX) && Number.isFinite(point?.clientY)
++            ? { x: point.clientX, y: point.clientY }
++            : null;
++    };
++    const isTap = event => {
++        const point = getTouchPoint(event);
++        if (!touchStart.current || !Number.isFinite(point?.clientX) || !Number.isFinite(point?.clientY)) {
++            return true;
++        }
++        return Math.abs(point.clientX - touchStart.current.x) < 12
++            && Math.abs(point.clientY - touchStart.current.y) < 12;
++    };
++    const getTargetElement = event => typeof Element !== 'undefined' && event.target instanceof Element
++        ? event.target
++        : event.target?.parentElement;
++    const navigateTouchTarget = event => {
++        const targetElement = getTargetElement(event);
++        if (!targetElement || targetElement.closest('button,input,select,textarea,[role="button"],[role="menuitem"]')) {
++            return false;
++        }
++        const link = targetElement.closest('a[href]');
++        if (link?.hasAttribute('download')) {
++            return false;
++        }
++        const linkHref = link?.getAttribute('href');
++        const href = link && linkHref && linkHref !== '#' ? link.href : touchUrl;
++        if (!href) {
++            return false;
++        }
++        event.preventDefault();
++        event.stopPropagation();
++        suppressClickUntil.current = Date.now() + 700;
++        const linkTarget = link?.getAttribute('target') || '_self';
++        const targetFeatures = linkTarget.toLowerCase() === '_blank' ? 'noopener' : undefined;
++        window.open(href, linkTarget, targetFeatures);
++        return true;
++    };
++    const handleTouchActivation = (event, source) => {
++        const now = Date.now();
++        const previousInput = lastTouchInput.current;
++        // Pointer Events and Touch Events describe the same physical tap on
++        // browsers that emit both. Process one of the pair, not both.
++        if (previousInput.source && previousInput.source !== source && now - previousInput.time < 100) {
++            return;
++        }
++        lastTouchInput.current = { source, time: now };
++        if (!isTap(event)) {
++            touchStart.current = null;
++            // A scroll gesture may still produce a synthetic click on hybrid
++            // devices. Keep it from turning the swipe into card navigation.
++            suppressClickUntil.current = now + 700;
++            return;
++        }
++        touchStart.current = null;
++        navigateTouchTarget(event);
++    };
++    const handlePointerDown = event => {
++        if (event.pointerType === 'touch' || event.pointerType === 'pen') {
++            handleTouchStart(event);
++        }
++    };
++    const handlePointerUp = event => {
++        if (event.pointerType === 'touch' || event.pointerType === 'pen') {
++            handleTouchActivation(event, 'pointer');
++        }
++    };
++    const handleTouchEnd = event => handleTouchActivation(event, 'touch');
++    const handleClickCapture = event => {
++        if (Date.now() <= suppressClickUntil.current) {
 +            event.preventDefault();
 +            event.stopPropagation();
 +            return;
 +        }
-+        const touchEvent = event.type === 'touchend' || event.nativeEvent?.pointerType === 'touch' || touch;
-+        const targetElement = typeof Element !== 'undefined' && event.target instanceof Element
-+            ? event.target : event.target?.parentElement;
-+        if (!touchEvent || !touchUrl || targetElement?.closest('button,input,select,textarea,[role="button"]')) {
-+            return;
++        // Fallback for touch browsers without Pointer Events where a click is
++        // delivered but no touchend was observed. Mouse and keyboard clicks
++        // retain their native behavior.
++        const touch = typeof window !== 'undefined'
++            && typeof window.matchMedia === 'function'
++            && window.matchMedia('(hover: none), (pointer: coarse)').matches;
++        if (touch && event.detail !== 0) {
++            navigateTouchTarget(event);
 +        }
-+        const link = targetElement?.closest('a[href]');
-+        if (link && link.getAttribute('href') !== '#') {
-+            return;
-+        }
-+        event.preventDefault();
-+        event.stopPropagation();
-+        if (event.type === 'touchend' || event.nativeEvent?.pointerType === 'touch') {
-+            suppressTouchClick.current = true;
-+            window.clearTimeout(suppressTouchClickTimeout.current);
-+            suppressTouchClickTimeout.current = window.setTimeout(() => {
-+                suppressTouchClick.current = false;
-+            }, 800);
-+        }
-+        window.location.assign(touchUrl);
 +    };
      const showViewerLink = !!(!readOnly && viewerUrl);
      const status = getResourceStatus(resource);
  
-@@ -104,6 +140,8 @@
+@@ -104,11 +197,22 @@ const ResourceCardWrapper = ({
              ]}
              {...tooltipProps}
              {...props}
-+            onTouchEndCapture={openTouchResource}
-+            onClickCapture={openTouchResource}
++            onTouchStartCapture={handleTouchStart}
++            onTouchEndCapture={handleTouchEnd}
++            onPointerDownCapture={handlePointerDown}
++            onPointerUpCapture={handlePointerUp}
++            onClickCapture={handleClickCapture}
          >
              {showViewerLink ? (
                  <a
-
+                     className="_absolute _fill"
+                     href={viewerUrl}
++                    onClick={event => {
++                        if (Date.now() <= suppressClickUntil.current) {
++                            event.preventDefault();
++                            event.stopPropagation();
++                        }
++                    }}
+                     {...target && {target}}
+                 />
+             ) : null}
 diff --git a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
+index 4588dd54a..59fd4a0f9 100644
 --- a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
 +++ b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
-@@ -26,6 +26,40 @@
-         ReactDOM.render(<ResourceCard />, document.getElementById('container'));
+@@ -27,6 +27,90 @@ describe('ResourceCard component', () => {
          const resourceCard = document.querySelector('.ms-resource-card');
          expect(resourceCard).toBeTruthy();
-+    });
-+    it('should handle the first touch click and keep its interactive styling while ignoring its synthetic click', () => {
-+        const originalMatchMedia = window.matchMedia;
-+        const originalAssign = window.location.assign;
-+        const assigned = [];
-+        window.matchMedia = () => ({ matches: false });
-+        window.location.assign = url => assigned.push(url);
+     });
++    it('should navigate once after touchend, suppress the synthetic click, and preserve the active card highlight', () => {
++        const originalOpen = window.open;
++        const opened = [];
++        window.open = (url, target, features) => opened.push([url, target, features]);
 +        try {
 +            ReactDOM.render(
 +                <ResourceCard
@@ -89,21 +158,74 @@ diff --git a/web/client/components/catalog/resources/__tests__/ResourceCard-test
 +                document.getElementById('container')
 +            );
 +            const card = document.querySelector('.ms-resource-card');
-+            expect(card.classList.contains('_interactive')).toBe(true);
-+            expect(card.classList.contains('_active')).toBe(true);
++            card.dispatchEvent(new Event('touchstart', { bubbles: true, cancelable: true }));
 +            card.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
 +            card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-+            expect(assigned).toEqual(['/datasets/42/']);
 +
-+            const action = document.createElement('button');
-+            card.appendChild(action);
-+            action.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
-+            action.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-+            expect(assigned).toEqual(['/datasets/42/']);
++            expect(opened).toEqual([['/datasets/42/', '_self', undefined]]);
++            expect(card.classList.contains('_interactive')).toBe(true);
++            expect(card.classList.contains('_active')).toBe(true);
 +        } finally {
-+            window.matchMedia = originalMatchMedia;
-+            window.location.assign = originalAssign;
++            window.open = originalOpen;
 +        }
-     });
++    });
++    it('should leave action buttons clickable without navigating the card', () => {
++        const originalOpen = window.open;
++        const opened = [];
++        let buttonClicks = 0;
++        window.open = (url, target, features) => opened.push([url, target, features]);
++        try {
++            ReactDOM.render(
++                <ResourceCard
++                    layoutCardsStyle="grid"
++                    readOnly
++                    hideThumbnail
++                    data={{ resource_type: 'dataset', pk: 42, detail_url: '/datasets/42/' }}
++                />,
++                document.getElementById('container')
++            );
++            const card = document.querySelector('.ms-resource-card');
++            const button = document.createElement('button');
++            button.addEventListener('click', () => { buttonClicks += 1; });
++            card.appendChild(button);
++            button.dispatchEvent(new Event('touchstart', { bubbles: true, cancelable: true }));
++            button.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
++            button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
++
++            expect(opened).toEqual([]);
++            expect(buttonClicks).toBe(1);
++        } finally {
++            window.open = originalOpen;
++        }
++    });
++    it('should preserve a real action link target on the first touch', () => {
++        const originalOpen = window.open;
++        const opened = [];
++        window.open = (url, target, features) => opened.push([url, target, features]);
++        try {
++            ReactDOM.render(
++                <ResourceCard
++                    layoutCardsStyle="grid"
++                    readOnly
++                    hideThumbnail
++                    data={{ resource_type: 'dataset', pk: 42, detail_url: '/datasets/42/' }}
++                />,
++                document.getElementById('container')
++            );
++            const card = document.querySelector('.ms-resource-card');
++            const link = document.createElement('a');
++            link.href = '/related/';
++            link.target = '_blank';
++            card.appendChild(link);
++            link.dispatchEvent(new Event('touchstart', { bubbles: true, cancelable: true }));
++            link.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
++            link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
++
++            expect(opened).toEqual([[link.href, '_blank', 'noopener']]);
++        } finally {
++            window.open = originalOpen;
++        }
++    });
      it('should render with list layout style', () => {
          ReactDOM.render(<ResourceCard layoutCardsStyle="list" />, document.getElementById('container'));
+         const resourceCard = document.querySelector('.ms-resource-card-type-list');

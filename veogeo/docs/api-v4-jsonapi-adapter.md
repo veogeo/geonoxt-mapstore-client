@@ -19,6 +19,16 @@ which throws before making a request if a filter belongs to another endpoint.
 Resource-backed collections share only filters over common resource metadata.
 Their type-specific filters are scoped to what can narrow that route:
 
+The raster catalogue request enters through MapStore's `ResourcesGrid`, then
+`api/persistence.getCatalogResources()`, then the GeoNode persistence provider
+in `client/js/observables/persistence/index.js`, which calls the v4
+`getResources()` adapter. `getResources()` passes the query through
+`toV4Params()`, which converts catalogue `extent` to `filter[bbox]`. The
+regression fixture
+`client/js/observables/persistence/__tests__/catalogue-bbox-test.js` replays the
+browser's owner/include/raster/page query through the persistence provider and
+inspects the final serialized query string, including the absence of `extent`.
+
 The shared resource filter vocabulary covers resource IDs/UUID, owner, title,
 category, group, keyword and region relationships, publication flags, favorite
 state, search, WGS84 bbox, and metadata-only state. These filters are available

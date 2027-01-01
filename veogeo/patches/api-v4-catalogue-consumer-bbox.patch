@@ -1,0 +1,69 @@
+diff --git a/geonode_mapstore_client/client/js/observables/persistence/__tests__/catalogue-bbox-test.js b/geonode_mapstore_client/client/js/observables/persistence/__tests__/catalogue-bbox-test.js
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/geonode_mapstore_client/client/js/observables/persistence/__tests__/catalogue-bbox-test.js
+@@ -0,0 +1,63 @@
++/*
++ * Copyright 2026, GeoSolutions Sas.
++ * All rights reserved.
++ *
++ * This source code is licensed under the BSD-style license found in the
++ * LICENSE file in the root directory of this source tree.
++ */
++
++import expect from 'expect';
++import MockAdapter from 'axios-mock-adapter';
++import axios from '@mapstore/framework/libs/ajax';
++import persistence from '../index';
++
++let mockAxios;
++
++describe('GeoNode catalogue persistence adapter', () => {
++    beforeEach(() => {
++        global.__DEVTOOLS__ = false;
++        mockAxios = new MockAdapter(axios);
++    });
++
++    afterEach(() => {
++        mockAxios.restore();
++        delete global.__DEVTOOLS__;
++    });
++
++    it('serializes the browser raster catalogue query with filter[bbox]', async() => {
++        mockAxios.onGet('/api/v4/resources/').reply(200, {
++            data: [],
++            links: {},
++            meta: { page: { total: 0 } }
++        });
++        const extent = '-97.0312,-71.9654,97.0312,71.9654';
++
++        await persistence.getCatalogResources({
++            params: {
++                'filter[owner]': 'admin',
++                include: 'owner,category,group,keywords,thesaurus-keywords,regions,license,restriction-code-type,spatial-representation-type,executions',
++                extent,
++                'filter[application-types]': 'dataset',
++                'filter[metadata-only]': false,
++                'filter[subtypes]': 'raster',
++                page: 1,
++                pageSize: 12
++            },
++            config: {},
++            monitoredState: {}
++        }, { user: { username: 'admin' } }).toPromise();
++
++        const request = mockAxios.history.get[0];
++        const query = new URLSearchParams(request.paramsSerializer.serialize(request.params));
++        expect(request.url).toBe('/api/v4/resources/');
++        expect(query.get('filter[owner]')).toBe('admin');
++        expect(query.get('include')).toBe('owner,category,group,keywords,thesaurus-keywords,regions,license,restriction-code-type,spatial-representation-type,executions');
++        expect(query.get('filter[bbox]')).toBe(extent);
++        expect(query.has('extent')).toBe(false);
++        expect(query.get('filter[application-types]')).toBe('dataset');
++        expect(query.get('filter[metadata-only]')).toBe('false');
++        expect(query.get('filter[subtypes]')).toBe('raster');
++        expect(query.get('page[number]')).toBe('1');
++        expect(query.get('page[size]')).toBe('12');
++    });
++});
