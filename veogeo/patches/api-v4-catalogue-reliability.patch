@@ -1,50 +1,19 @@
-diff --git a/geonode_mapstore_client/client/js/api/geonode/config/__tests__/index-test.js b/geonode_mapstore_client/client/js/api/geonode/config/__tests__/index-test.js
-new file mode 100644
-index 00000000..d8930405
---- /dev/null
-+++ b/geonode_mapstore_client/client/js/api/geonode/config/__tests__/index-test.js
-@@ -0,0 +1,27 @@
-+import expect from 'expect';
-+import MockAdapter from 'axios-mock-adapter';
-+import axios from '@mapstore/framework/libs/ajax';
-+import { getNewMapConfiguration } from '../index';
-+
-+describe('GeoNode map configuration reads', () => {
-+    let mockAxios;
-+
-+    beforeEach(() => {
-+        mockAxios = new MockAdapter(axios);
-+    });
-+
-+    afterEach(() => {
-+        mockAxios.restore();
-+    });
-+
-+    it('retries a transient failure before caching the map configuration', async() => {
-+        const url = '/static/mapstore/configs/map-cold-start-test.json';
-+        mockAxios.onGet(url).replyOnce(503, { detail: 'starting' });
-+        mockAxios.onGet(url).reply(200, { map: { layers: [] } });
-+
-+        const configuration = await getNewMapConfiguration(url);
-+
-+        expect(configuration).toEqual({ map: { layers: [] } });
-+        expect(mockAxios.history.get.map(({ url: requestUrl }) => requestUrl)).toEqual([url, url]);
-+    });
-+});
 diff --git a/geonode_mapstore_client/client/js/api/geonode/config/index.js b/geonode_mapstore_client/client/js/api/geonode/config/index.js
 index a04ddf89..fcdf864c 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/config/index.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/config/index.js
-@@ -10,11 +10,29 @@ import axios from '@mapstore/framework/libs/ajax';
+@@ -10,11 +10,31 @@ import axios from '@mapstore/framework/libs/ajax';
  import getPluginsConfig from '@mapstore/framework/observables/config/getPluginsConfig';
  
  let cache = {};
 +const CONFIG_READ_RETRY_DELAYS = [250, 1000];
++const CONFIG_READ_TIMEOUT_MS = 20000;
 +
 +const getConfigWithRetry = async(url) => {
++    const requestConfig = { timeout: CONFIG_READ_TIMEOUT_MS };
 +    for (let retries = 0; retries <= CONFIG_READ_RETRY_DELAYS.length; retries += 1) {
 +        try {
-+            return await axios.get(url);
++            return await axios.get(url, requestConfig);
 +        } catch (error) {
 +            const status = error?.response?.status;
 +            const retryable = !axios.isCancel(error)
@@ -66,7 +35,7 @@ index a04ddf89..fcdf864c 100644
              cache.newMapConfig = data;
              return data;
          })
-@@ -27,7 +45,7 @@ export const getNewMapConfiguration = (newMapUrl = '/static/mapstore/configs/map
+@@ -27,7 +47,7 @@ export const getNewMapConfiguration = (newMapUrl = '/static/mapstore/configs/map
  export const getNewGeoStoryConfig = (newGeoStoryUrl = '/static/mapstore/configs/geostory.json') => {
      return cache.newGeoStoryConfig
          ? new Promise((resolve) => resolve(cache.newGeoStoryConfig))
@@ -95,7 +64,7 @@ index a2da1f1b..b9defb2a 100644
          expect(() => getGroups({ 'filter[is-superuser]': true })).toThrow(/filter\[is-superuser\].*endpoint/);
          expect(() => getMaps({ 'filter[alternate]': 'dataset-only' })).toThrow(/filter\[alternate\].*endpoint/);
          expect(() => getMaps({ 'filter[subtype]': 'vector' })).toThrow(/filter\[subtype\].*endpoint/);
-@@ -258,6 +260,73 @@ describe('GeoNode v4 resource API adapter', () => {
+@@ -258,6 +260,87 @@ describe('GeoNode v4 resource API adapter', () => {
          expect(result.records[0].resource_kind).toBe('dataset');
      });
  
@@ -118,6 +87,20 @@ index a2da1f1b..b9defb2a 100644
 +        expect(mockAxios.history.get.length).toBe(2);
 +        expect(mockAxios.history.get[0].params['filter[bbox]']).toBe('-97.0312,-71.9654,97.0312,71.9654');
 +        expect(mockAxios.history.get[0].params.extent).toBe(undefined);
++    });
++
++    it('bounds cold collection reads and retries a timed out request', async() => {
++        mockAxios.onGet('/api/v4/resources/').timeoutOnce();
++        mockAxios.onGet('/api/v4/resources/').reply(200, {
++            data: [],
++            links: {},
++            meta: { page: { total: 0 } }
++        });
++
++        await getResources({ pageSize: 12 });
++
++        expect(mockAxios.history.get).toHaveLength(2);
++        expect(mockAxios.history.get.map(({ timeout }) => timeout)).toEqual([20000, 20000]);
 +    });
 +
 +    it('normalizes params from the MapStore request config before sending v4 filters', async() => {
@@ -189,16 +172,21 @@ diff --git a/geonode_mapstore_client/client/js/api/geonode/v4/index.js b/geonode
 index 995475be..26375dc9 100644
 --- a/geonode_mapstore_client/client/js/api/geonode/v4/index.js
 +++ b/geonode_mapstore_client/client/js/api/geonode/v4/index.js
-@@ -52,6 +52,33 @@ import {
+@@ -52,6 +52,38 @@ import {
  } from './constants';
  
  const DEFAULT_INCLUDES = 'owner,category,group,keywords,thesaurus-keywords,regions,license,restriction-code-type,spatial-representation-type,executions';
 +const RESOURCE_READ_RETRY_DELAYS = [250, 1000];
++const RESOURCE_READ_TIMEOUT_MS = 20000;
 +
 +const getWithRetry = async(url, config) => {
++    const requestConfig = {
++        ...(config || {}),
++        timeout: config?.timeout ?? RESOURCE_READ_TIMEOUT_MS
++    };
 +    for (let retries = 0; retries <= RESOURCE_READ_RETRY_DELAYS.length; retries += 1) {
 +        try {
-+            return await axios.get(url, config);
++            return await axios.get(url, requestConfig);
 +        } catch (error) {
 +            const status = error?.response?.status;
 +            const retryable = !axios.isCancel(error)
@@ -223,7 +211,7 @@ index 995475be..26375dc9 100644
  const idValue = (id) => (/^\d+$/.test(String(id)) && Number.isSafeInteger(Number(id)) ? Number(id) : id);
  const kebabToSnake = (value) => value.replace(/-([a-z])/g, (_match, letter) => `_${letter}`);
  const normalizeAttributes = (attributes = {}) => Object.entries(
-@@ -177,7 +204,7 @@ const includeParams = (params = {}) => ({ ...params, include: params.include ||
+@@ -177,7 +209,7 @@ const includeParams = (params = {}) => ({ ...params, include: params.include ||
  
  const configurationFor = (kind, id, baseUrl) => {
      const collection = kind === 'map' ? MAPS : kind === 'geoapp' ? GEOAPPS : kind === 'dataset' ? DATASETS : RESOURCES;
@@ -232,7 +220,7 @@ index 995475be..26375dc9 100644
          .then(({ data }) => data?.data?.attributes?.configuration || {});
  };
  
-@@ -207,7 +234,7 @@ const updateConfiguration = (collection, pk, configuration) => axios.put(detailU
+@@ -207,7 +239,7 @@ const updateConfiguration = (collection, pk, configuration) => axios.put(detailU
      data: { type: 'resource-configurations', id: String(pk), attributes: { configuration } }
  }).then(({ data }) => data?.data?.attributes?.configuration ?? configuration);
  
@@ -241,7 +229,7 @@ index 995475be..26375dc9 100644
      // Detail routes expose representation controls, never collection filters.
      params: includeParams(toV4Params(params, [])),
      ...paramsSerializer()
-@@ -271,7 +298,7 @@ const getExecutionUrl = (id, status = false) => getEndpointUrl(EXECUTION_REQUEST
+@@ -271,7 +303,7 @@ const getExecutionUrl = (id, status = false) => getEndpointUrl(EXECUTION_REQUEST
  export const getEndpoints = getV4Endpoints;
  
  export const getResources = ({ q, pageSize = 20, page = 1, sort, f, customFilters = [], config, baseUrl, ...params }) => {
@@ -250,7 +238,7 @@ index 995475be..26375dc9 100644
      const requestParams = toV4Params({
          ...query,
          ...(q && { search: q }),
-@@ -281,25 +308,23 @@ export const getResources = ({ q, pageSize = 20, page = 1, sort, f, customFilter
+@@ -281,25 +313,23 @@ export const getResources = ({ q, pageSize = 20, page = 1, sort, f, customFilter
          include: query.include || DEFAULT_INCLUDES,
          'filter[metadata-only]': false
      }, V4_COLLECTION_FILTERS[RESOURCES]);
@@ -283,7 +271,7 @@ index 995475be..26375dc9 100644
      params: toV4Params({ ...params, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), 'filter[subtype]': docType, page, page_size: pageSize, include: params.include || DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[DOCUMENTS]),
      ...paramsSerializer()
  }).then(({ data }) => pageResult(data, 'resources'));
-@@ -310,7 +335,7 @@ export const getDocumentByPk = (pk, baseUrl) => getResourceDetail(DOCUMENTS, pk,
+@@ -310,7 +340,7 @@ export const getDocumentByPk = (pk, baseUrl) => getResourceDetail(DOCUMENTS, pk,
  export const getMapByPk = (pk, baseUrl) => getResourceDetail(MAPS, pk, 'map', {}, baseUrl);
  export const getGeoAppByPk = (pk, params, baseUrl) => getResourceDetail(GEOAPPS, pk, 'geoapp', params, baseUrl);
  
@@ -292,7 +280,7 @@ index 995475be..26375dc9 100644
      params: { 'filter[uuid]': uuid, 'page[size]': 1, include: DEFAULT_INCLUDES },
      ...paramsSerializer()
  }).then(({ data }) => withConfiguration(normalizeResource(data?.data?.[0], data), 'resource'));
-@@ -358,7 +383,7 @@ export const getDatasetsByPk = (pk) => getResourcesByPks(DATASETS, pk, 'dataset'
+@@ -358,7 +388,7 @@ export const getDatasetsByPk = (pk) => getResourcesByPks(DATASETS, pk, 'dataset'
  
  export const getMapsByPk = (pk) => getResourcesByPks(MAPS, pk, 'map');
  
@@ -301,7 +289,7 @@ index 995475be..26375dc9 100644
      params: { 'filter[alternate]': name, 'page[size]': 1, include: DEFAULT_INCLUDES },
      ...paramsSerializer()
  }).then(({ data }) => normalizeResource(data?.data?.[0], data));
-@@ -370,7 +395,7 @@ export const getDatasetsByName = (names) => {
+@@ -370,7 +400,7 @@ export const getDatasetsByName = (names) => {
      if (!identifiers.length) return Promise.resolve([]);
      const chunks = [];
      for (let index = 0; index < identifiers.length; index += 100) chunks.push(identifiers.slice(index, index + 100));
@@ -310,7 +298,7 @@ index 995475be..26375dc9 100644
          params: { 'filter[alternates]': chunk.join(','), 'page[size]': chunk.length, include: DEFAULT_INCLUDES },
          ...paramsSerializer()
      }).then(({ data }) => normalizeCollection(data))))
-@@ -382,7 +407,7 @@ export const getGeoApps = ({ q, pageSize = 20, page = 1, sort, ...params } = {})
+@@ -382,7 +412,7 @@ export const getGeoApps = ({ q, pageSize = 20, page = 1, sort, ...params } = {})
      // The legacy MapStore catalog requested configuration as include[]=data.
      // API v4 serves configuration from the resource configuration endpoint.
      delete query['include[]'];
@@ -319,7 +307,7 @@ index 995475be..26375dc9 100644
          params: toV4Params({ ...query, ...(q && { search: q }), ...(sort && { sort: isArray(sort) ? sort : [sort] }), page, page_size: pageSize, include: DEFAULT_INCLUDES }, V4_COLLECTION_FILTERS[GEOAPPS]),
          ...paramsSerializer()
      }).then(({ data }) => {
-@@ -392,11 +417,9 @@ export const getGeoApps = ({ q, pageSize = 20, page = 1, sort, ...params } = {})
+@@ -392,11 +422,9 @@ export const getGeoApps = ({ q, pageSize = 20, page = 1, sort, ...params } = {})
      });
  };
  
@@ -334,7 +322,7 @@ index 995475be..26375dc9 100644
      total: data?.meta?.page?.total || 0,
      isNextPageAvailable: !!data?.links?.next,
      users: normalizeJsonApiCollection(data).map((user) => {
-@@ -404,11 +427,9 @@ export const getUsers = ({ q, page = 1, pageSize = 20, config, ...params } = {})
+@@ -404,11 +432,9 @@ export const getUsers = ({ q, page = 1, pageSize = 20, config, ...params } = {})
      })
  }));
  
@@ -349,7 +337,7 @@ index 995475be..26375dc9 100644
      const groups = normalizeJsonApiCollection(data).map((profile) => {
          profile.name = profile.title;
          profile.logo = profile.logo_url;
-@@ -469,7 +490,7 @@ export const getConfiguration = (configUrl = getGeoNodeLocalConfig('geoNodeSetti
+@@ -469,7 +495,7 @@ export const getConfiguration = (configUrl = getGeoNodeLocalConfig('geoNodeSetti
  
  export const getResourceTypes = () => {
      if (availableResourceTypes) return Promise.resolve(availableResourceTypes);
@@ -358,7 +346,7 @@ index 995475be..26375dc9 100644
          const types = (data?.data || []).map((item) => ({
              ...normalizeJsonApiResource(item, data),
              name: item.id,
-@@ -493,7 +514,7 @@ export const getResourcesTotalCount = () => getResourceTypes().then((resourceTyp
+@@ -493,7 +519,7 @@ export const getResourcesTotalCount = () => getResourceTypes().then((resourceTyp
      return resourceTypes.reduce((result, { name, count }) => ({ ...result, [keysMap[name]]: count || 0 }), {});
  });
  
@@ -367,3 +355,47 @@ index 995475be..26375dc9 100644
      params: { 'page[number]': page, 'page[size]': pageSize, 'filter[featured]': true, include: DEFAULT_INCLUDES },
      ...paramsSerializer()
  }).then(({ data }) => ({ ...data, resources: normalizeCollection(data) }));
+diff --git a/geonode_mapstore_client/client/js/api/geonode/config/__tests__/index-test.js b/geonode_mapstore_client/client/js/api/geonode/config/__tests__/index-test.js
+new file mode 100644
+index 0000000..8921031
+--- /dev/null
++++ b/geonode_mapstore_client/client/js/api/geonode/config/__tests__/index-test.js
+@@ -0,0 +1,38 @@
++import expect from 'expect';
++import MockAdapter from 'axios-mock-adapter';
++import axios from '@mapstore/framework/libs/ajax';
++import { getNewGeoStoryConfig, getNewMapConfiguration } from '../index';
++
++describe('GeoNode map configuration reads', () => {
++    let mockAxios;
++
++    beforeEach(() => {
++        mockAxios = new MockAdapter(axios);
++    });
++
++    afterEach(() => {
++        mockAxios.restore();
++    });
++
++    it('retries a transient failure before caching the map configuration', async() => {
++        const url = '/static/mapstore/configs/map-cold-start-test.json';
++        mockAxios.onGet(url).replyOnce(503, { detail: 'starting' });
++        mockAxios.onGet(url).reply(200, { map: { layers: [] } });
++
++        const configuration = await getNewMapConfiguration(url);
++
++        expect(configuration).toEqual({ map: { layers: [] } });
++        expect(mockAxios.history.get.map(({ url: requestUrl }) => requestUrl)).toEqual([url, url]);
++    });
++
++    it('bounds the cold-start timeout and retries the GeoStory configuration read', async() => {
++        const url = '/static/mapstore/configs/geostory-cold-start-test.json';
++        mockAxios.onGet(url).timeoutOnce();
++        mockAxios.onGet(url).reply(200, { plugins: [] });
++
++        const configuration = await getNewGeoStoryConfig(url);
++
++        expect(configuration).toEqual({ plugins: [] });
++        expect(mockAxios.history.get.map(({ timeout }) => timeout)).toEqual([20000, 20000]);
++    });
++});
