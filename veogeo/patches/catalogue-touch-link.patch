@@ -146,10 +146,10 @@ index 2e50a68..156ec99 100644
                  />
              ) : null}
 diff --git a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
-index 4588dd5..80d5c03 100644
+index 4588dd5..dd8c4c7 100644
 --- a/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
 +++ b/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
-@@ -27,6 +27,131 @@ describe('ResourceCard component', () => {
+@@ -27,6 +27,141 @@ describe('ResourceCard component', () => {
          const resourceCard = document.querySelector('.ms-resource-card');
          expect(resourceCard).toBeTruthy();
      });
@@ -157,21 +157,30 @@ index 4588dd5..80d5c03 100644
 +        const originalAssign = window.location.assign;
 +        const assigned = [];
 +        let clickCount = 0;
-+        const onClick = () => { clickCount += 1; };
 +        window.location.assign = url => assigned.push(url);
 +        try {
-+            ReactDOM.render(
-+                <ResourceCard
-+                    active
-+                    layoutCardsStyle="grid"
-+                    readOnly
-+                    hideThumbnail
-+                    onClick={onClick}
-+                    data={{ resource_type: 'dataset', pk: 42, detail_url: '/datasets/42/' }}
-+                />,
-+                document.getElementById('container')
-+            );
++            class CardHarness extends React.Component {
++                constructor(props) {
++                    super(props);
++                    this.state = { active: false };
++                }
++                render() {
++                    return <ResourceCard
++                        active={this.state.active}
++                        layoutCardsStyle="grid"
++                        readOnly
++                        hideThumbnail
++                        onClick={() => {
++                            clickCount += 1;
++                            this.setState({ active: true });
++                        }}
++                        data={{ resource_type: 'dataset', pk: 42, detail_url: '/datasets/42/' }}
++                    />;
++                }
++            }
++            ReactDOM.render(<CardHarness />, document.getElementById('container'));
 +            const card = document.querySelector('.ms-resource-card');
++            expect(card.classList.contains('_active')).toBe(false);
 +            // A role on the card wrapper must not be treated as an inner action.
 +            card.setAttribute('role', 'button');
 +            const touchEvent = (type, clientX, clientY) => {
@@ -187,8 +196,9 @@ index 4588dd5..80d5c03 100644
 +
 +            expect(assigned).toEqual(['/datasets/42/']);
 +            expect(clickCount).toEqual(1);
-+            expect(card.classList.contains('_interactive')).toBe(true);
-+            expect(card.classList.contains('_active')).toBe(true);
++            const updatedCard = document.querySelector('.ms-resource-card');
++            expect(updatedCard.classList.contains('_interactive')).toBe(true);
++            expect(updatedCard.classList.contains('_active')).toBe(true);
 +        } finally {
 +            window.location.assign = originalAssign;
 +        }
