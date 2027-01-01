@@ -26,6 +26,7 @@ jobs:
           grep -q 'should navigate once on the first touch' geonode_mapstore_client/client/MapStore2/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
           grep -q "lastClickType).toBe('click')" geonode_mapstore_client/client/MapStore2/web/client/components/catalog/resources/__tests__/ResourceCard-test.jsx
           grep -q 'Touch devices have no persistent hover' geonode_mapstore_client/client/MapStore2/web/client/themes/default/less/resources-catalog/_resource-card.less
+          grep -q 'pointer-events: none' geonode_mapstore_client/client/MapStore2/web/client/themes/default/less/resources-catalog/_resources-container.less
           grep -q "extent: 'filter\[bbox\]'" geonode_mapstore_client/client/js/api/geonode/v4/constants.js
           grep -q 'ENDPOINT_DISCOVERY_RETRY_DELAYS' geonode_mapstore_client/client/js/api/geonode/v4/index.js
           grep -q 'renderBootstrapError(startCatalogue)' geonode_mapstore_client/client/js/apps/gn-catalogue.js
